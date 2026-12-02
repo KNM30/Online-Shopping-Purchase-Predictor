@@ -1,0 +1,13 @@
+duckdb==1.4.4
+pytz==2026.6
+joblib==1.5.3
+lightgbm==4.7.0
+matplotlib==3.11.2
+numpy==2.4.6
+pandas==3.0.3
+psutil==7.2.2
+pyarrow==23.0.1
+scikit-learn==1.9.0
+scipy==1.18.0
+shap==0.54.1
+threadpoolctl==3.5.0
