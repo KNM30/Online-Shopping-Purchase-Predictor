@@ -39,7 +39,12 @@ def test_all_tabs_render_without_errors():
     assert labels["April average precision"] == "0.697"
     assert "Events audited" not in metric_values(at.tabs[0])
     assert metric_values(at.tabs[2])["Events audited"] == "411.7M"
-    assert len(at.get("plotly_chart")) >= 5  # probability bar, SHAP, confusion, histogram, ROI
+    assert len(at.get("plotly_chart")) >= 6  # top-3 SHAP, probability bar, SHAP, confusion, histogram, ROI
+    # The top-3 SHAP chart sits outside every expander so walk-up visitors see it.
+    in_expanders = {id(c.proto) for e in at.tabs[0].expander for c in e.get("plotly_chart")}
+    top3 = [c for c in at.tabs[0].get("plotly_chart") if id(c.proto) not in in_expanders]
+    assert len(top3) == 1 and "Top 3 drivers" in top3[0].proto.alt
+    assert any(c.value.startswith("**In plain terms:**") for c in at.tabs[1].markdown)
     assert len(at.dataframe) == 1 and len(at.dataframe[0].value) == 3
     gallery = next(expander for expander in at.tabs[2].expander if expander.label == "Evaluation gallery")
     assert len(gallery.get("image")) == 5
@@ -94,21 +99,24 @@ def test_threshold_presets_and_segments():
             at.button(key=key).click().run()
             assert not at.exception, at.exception
             assert at.slider(key="lab_threshold").value == threshold
-        assert at.button(key="lab_use_sample_f1").label.startswith("Best F1 on this April sample")
+        sample_f1 = at.button(key="lab_use_sample_f1")
+        assert sample_f1.label == f"Best F1 ({best:.2f}): in-sample, for illustration"
+        assert sample_f1.proto.type != "primary" and "frozen in March" in sample_f1.help
         assert metric_values(at)["Best F1 cutoff on this sample"] == f"{best:.2f}"
 
 
 def test_roi_projection_uses_the_selected_april_population():
     at = new_app()
     for segment, population, total in (
-        ("All April shoppers", "1,745,867", "-$766,394"),
-        ("Returning shoppers", "1,513,352", "-$751,480"),
-        ("Cold-start visitors", "232,515", "-$14,913"),
+        ("All April shoppers", "1,745,867", "≈ -$0.8M"),
+        ("Returning shoppers", "1,513,352", "≈ -$0.8M"),
+        ("Cold-start visitors", "232,515", "≈ -$15k"),
     ):
         at.segmented_control(key="lab_segment").set_value(segment).run()
         assert not at.exception, at.exception
         blanket = next(m for m in at.metric if m.label == "Blanket: everyone gets it")
-        assert total in blanket.delta and population in blanket.delta
+        assert blanket.delta.startswith(total) and population in blanket.delta
+    assert any("same recovery rate at every score" in c.value for c in at.tabs[1].caption)
 
     assert metric_values(at)["Targeted below 0.34"] == "$118"
     at.slider(key="roi_profit").set_value(5)
@@ -155,6 +163,23 @@ def test_cold_start_row_is_coherent(metadata):
     assert r["prior_purchases"] == 0 and r["days_since_last_purchase_missing"] == 1
     assert math.isnan(r["prior_cart_conversion_rate"]) and math.isnan(r["days_since_last_session"])
     assert r["cart_to_mean_viewed_price_ratio"] == 1.0
+
+
+def test_elapsed_time_matches_views(metadata):
+    # In the April data, zero pre-cart views always means 0 s to first cart, and any view means >= 1 s.
+    raw = {**{n: 1 for n in metadata["feature_order"]}, "has_history": False, "cart_brand": "apple",
+           "cart_sub_category": "smartphone", "cart_main_category": "electronics", "cart_price": 500.0,
+           "views_before_cart": 0, "views_of_carted_product": 0, "elapsed_seconds_to_first_cart": 45}
+    row, notes = core.build_feature_row(raw, metadata)
+    assert row.iloc[0]["elapsed_seconds_to_first_cart"] == 0 and any("Seconds to first cart set to 0" in n for n in notes)
+
+    raw.update(views_before_cart=2, views_of_carted_product=1, elapsed_seconds_to_first_cart=0)
+    row, notes = core.build_feature_row(raw, metadata)
+    assert row.iloc[0]["elapsed_seconds_to_first_cart"] == 1 and any("raised to 1" in n for n in notes)
+
+    raw.update(elapsed_seconds_to_first_cart=45)
+    row, notes = core.build_feature_row(raw, metadata)
+    assert row.iloc[0]["elapsed_seconds_to_first_cart"] == 45 and not any("Seconds to first cart" in n for n in notes)
 
 
 def test_history_consistency(metadata):

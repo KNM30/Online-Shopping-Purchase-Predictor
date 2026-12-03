@@ -121,6 +121,14 @@ def build_feature_row(raw, metadata):
         notes.append(f"Views before cart raised to {carted_views} to cover views of the carted product.")
         views = carted_views
     r["views_of_carted_product"], r["views_before_cart"] = carted_views, views
+    # Only views can precede the first cart, so a session starts at the cart exactly when it has no
+    # earlier views. Event times have 1-second resolution: in the data, any view means elapsed >= 1 s.
+    if views == 0 and r["elapsed_seconds_to_first_cart"] > 0:
+        notes.append("Seconds to first cart set to 0 because a session with no earlier views starts at the cart.")
+        r["elapsed_seconds_to_first_cart"] = 0.0
+    elif views > 0 and r["elapsed_seconds_to_first_cart"] < 1:
+        notes.append("Seconds to first cart raised to 1 because earlier views mean the session began before the cart.")
+        r["elapsed_seconds_to_first_cart"] = 1.0
     if views == 0:
         if any(r[name] for name in ("unique_products_viewed", "unique_brands_viewed", "unique_categories_viewed")):
             notes.append("Unique products, brands and categories set to zero because there were no views.")

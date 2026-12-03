@@ -24,6 +24,17 @@ TEAL, CORAL, BLUE, AMBER, MUTED = "#14B8A6", "#FB7185", "#60A5FA", "#FBBF24", "#
 FROZEN_DEFAULT = 0.34
 HIGH_SCORE_CUTOFF = 0.75
 GRID = np.round(np.arange(0.05, 0.951, 0.01), 2)
+AP_HELP = (
+    "Average precision (AP) scores how well the model ranks buyers above non-buyers, from 0 to 1. "
+    "Ranking carts at random scores the conversion rate."
+)
+BRIER_HELP = (
+    "Brier score is the average squared gap between each predicted probability and the outcome "
+    "(1 = bought, 0 = did not). Lower is better."
+)
+LOG_ODDS_NOTE = (
+    "Log-odds are the model's internal score: 0 is a 50% chance, and each feature adds to or subtracts from it."
+)
 SEGMENTS = {
     "All April shoppers": None,
     "Returning shoppers": 1,
@@ -144,6 +155,35 @@ def style(fig, height):
 
 def format_dollars(amount):
     return f"{'-' if amount < 0 else ''}${abs(amount):,.0f}"
+
+
+def format_rough_dollars(amount):
+    """Round projections built on illustrative assumptions so they don't read as forecasts."""
+    sign, value = "-" if amount < 0 else "", abs(amount)
+    if value >= 100_000:
+        return f"{sign}${value / 1e6:.1f}M"
+    if value >= 1_000:
+        return f"{sign}${value / 1e3:.0f}k"
+    return f"{sign}${value:,.0f}"
+
+
+def shap_bar(shap_values, row, feature_order, indices, title, axis_title, show_values=True):
+    """Horizontal SHAP bars for the given feature indices, largest first."""
+    order = list(indices)[::-1]  # Plotly draws the first bar at the bottom.
+    feats = [feature_order[i] for i in order]
+    vals = shap_values[order]
+    fig = go.Figure(go.Bar(
+        x=vals, y=[f"{PRETTY[f]} = {display_value(f, row[f].iloc[0])}" for f in feats], orientation="h",
+        marker_color=[TEAL if v >= 0 else CORAL for v in vals],
+        text=[f"{v:+.3f}" for v in vals] if show_values else None,
+        textposition="outside", cliponaxis=False,
+        customdata=[PRETTY[f] for f in feats],
+        hovertemplate="%{customdata}<br>%{y}<br>SHAP: %{x:+.4f} log-odds<extra></extra>",
+    ))
+    fig.add_vline(x=0, line_color=MUTED, line_width=1)
+    fig.update_xaxes(title=axis_title)
+    fig.update_layout(title=dict(text=title, x=0, font_size=15))
+    return fig
 
 
 # ---------------------------------------------------------------- simulator state
@@ -405,6 +445,10 @@ def simulator():
     p_lgb = float(core.score_lightgbm(booster, row, metadata)[0])
     p_lr = float(core.score_logistic(lr[0], lr[1], row)[0]) if lr else None
     shap_values, base_value = explain_row(explainer, row)
+    feature_order = metadata["feature_order"]
+    ranked = np.argsort(-np.abs(shap_values))
+    top_up = next((PRETTY[feature_order[i]] for i in ranked[:10] if shap_values[i] > 0), None)
+    top_down = next((PRETTY[feature_order[i]] for i in ranked[:10] if shap_values[i] < 0), None)
 
     with prediction:
         if notes:
@@ -428,8 +472,23 @@ def simulator():
             title=band, icon=":material/insights:",
         )
 
-    takeaway = st.empty()
-    with st.expander("Model comparison and SHAP details", icon=":material/analytics:"):
+        top3 = ranked[:3]
+        st.plotly_chart(
+            style(shap_bar(shap_values, row, feature_order, top3, "Top 3 reasons for this estimate",
+                           "Teal pushes the estimate up, coral pushes it down", show_values=False), 220),
+            key="shap_top3", config={"displayModeBar": False},
+            alt="Top 3 drivers of this estimate: " + "; ".join(
+                f"{PRETTY[feature_order[i]]} {'raises' if shap_values[i] > 0 else 'lowers'} it" for i in top3
+            ),
+        )
+        if top_up and top_down:
+            st.caption(f"In this prediction, {top_up.lower()} pushed the score up most and {top_down.lower()} pushed it down most.")
+        elif top_up:
+            st.caption(f"In this prediction, {top_up.lower()} pushed the score up most.")
+        elif top_down:
+            st.caption(f"In this prediction, {top_down.lower()} pushed the score down most.")
+
+    with st.expander("Top 10 drivers and model comparison", icon=":material/analytics:"):
         cards = st.columns(2)
         cards[0].metric(
             "Logistic regression", f"{p_lr:.1%}" if p_lr is not None else "n/a",
@@ -463,37 +522,19 @@ def simulator():
             alt=f"LightGBM purchase probability {p_lgb:.0%} against the {frozen:.2f} frozen threshold",
         )
 
-        order = np.argsort(-np.abs(shap_values))[:10][::-1]
-        feats = [metadata["feature_order"][i] for i in order]
-        vals = shap_values[order]
-        labels = [f"{PRETTY[f]} = {display_value(f, row[f].iloc[0])}" for f in feats]
-        shap_fig = go.Figure(go.Bar(
-            x=vals, y=labels, orientation="h",
-            marker_color=[TEAL if v >= 0 else CORAL for v in vals],
-            text=[f"{v:+.3f}" for v in vals], textposition="outside", cliponaxis=False,
-            customdata=[PRETTY[f] for f in feats],
-            hovertemplate="%{customdata}<br>%{y}<br>SHAP: %{x:+.4f} log-odds<extra></extra>",
-        ))
-        shap_fig.add_vline(x=0, line_color=MUTED, line_width=1)
-        shap_fig.update_xaxes(title="Contribution to log-odds of purchase (teal ↑ raises, coral ↓ lowers)")
-        shap_fig.update_layout(title=dict(text="Why this prediction? Top 10 SHAP drivers", x=0, font_size=15))
-        top_up = next((PRETTY[f] for f, v in zip(feats[::-1], vals[::-1]) if v > 0), None)
-        top_down = next((PRETTY[f] for f, v in zip(feats[::-1], vals[::-1]) if v < 0), None)
+        shap_fig = shap_bar(
+            shap_values, row, feature_order, ranked[:10], "Why this prediction? Top 10 SHAP drivers",
+            "Contribution to log-odds of purchase (teal ↑ raises, coral ↓ lowers)",
+        )
         st.plotly_chart(
             style(shap_fig, 400), key="shap_bar", config={"displayModeBar": False},
             alt=f"SHAP drivers: {top_up or 'nothing'} raises purchase odds most; {top_down or 'nothing'} lowers them most",
         )
         st.caption(
             f"Reference log-odds {base_value:+.2f} + feature contributions {shap_values.sum():+.2f} "
-            f"= {base_value + shap_values.sum():+.2f} → {p_lgb:.1%}. Computed live with TreeExplainer on this exact row."
+            f"= {base_value + shap_values.sum():+.2f} → {p_lgb:.1%}. Computed live with TreeExplainer on this exact row. "
+            + LOG_ODDS_NOTE
         )
-
-    if top_up and top_down:
-        takeaway.caption(f"In this prediction, {top_up.lower()} pushed the score up most and {top_down.lower()} pushed it down most.")
-    elif top_up:
-        takeaway.caption(f"In this prediction, {top_up.lower()} pushed the score up most.")
-    elif top_down:
-        takeaway.caption(f"In this prediction, {top_down.lower()} pushed the score down most.")
 
 
 with sim_tab:
@@ -521,6 +562,14 @@ def threshold_lab():
     st.session_state.setdefault("lab_threshold", frozen)
     st.session_state.setdefault("lab_segment", "All April shoppers")
 
+    frozen_recall = lgb4.get("at_frozen_threshold", {}).get("recall")
+    frozen_cm = handoffs[4].get("lightgbm_confusion_matrices", {}).get("at_frozen_threshold", {})
+    fp, tn = frozen_cm.get("fp"), frozen_cm.get("tn")
+    if frozen_recall is not None and fp is not None and tn is not None and fp + tn:
+        st.markdown(
+            f"**In plain terms:** at the frozen {frozen:.2f} cutoff, the model catches {frozen_recall:.0%} of "
+            f"April buyers but also flags about {round(10 * fp / (fp + tn))} in 10 non-buyers as likely buyers."
+        )
     st.markdown(
         f"LightGBM's **{frozen:.2f}** cutoff was selected in March and frozen for the April holdout. "
         f"Conversion fell from **{march_rate:.1%}** to **{april_rate:.1%}**. At the frozen cutoff, most April "
@@ -531,15 +580,20 @@ def threshold_lab():
     summary = segment_summary(segment)
     sample_f1_threshold = summary["sample_f1_threshold"]
 
-    with st.container(horizontal=True, vertical_alignment="bottom"):
-        st.slider("Decision threshold (predict buyer if probability ≥ threshold)", 0.05, 0.95,
-                  step=0.01, key="lab_threshold", width=520)
+    st.slider("Decision threshold (predict buyer if probability ≥ threshold)", 0.05, 0.95,
+              step=0.01, key="lab_threshold")
+    with st.container(horizontal=True):
         st.button(f"Frozen March-optimal ({frozen:.2f})", icon=":material/ac_unit:",
                   key="lab_use_frozen", on_click=set_threshold, args=(frozen,))
         st.button("Default (0.50)", icon=":material/balance:",
                   key="lab_use_default", on_click=set_threshold, args=(0.5,))
-        st.button(f"Best F1 on this April sample ({sample_f1_threshold:.2f})", icon=":material/auto_fix_high:",
-                  key="lab_use_sample_f1", on_click=set_sample_f1_threshold, type="primary")
+        st.button(
+            f"Best F1 ({sample_f1_threshold:.2f}): in-sample, for illustration", icon=":material/science:",
+            key="lab_use_sample_f1", on_click=set_sample_f1_threshold,
+            help=f"Picked on the same April sample it is scored on, so it flatters the result. The model's "
+                 f"real cutoff ({frozen:.2f}) was frozen in March. F1 is also a weak guide here: with about "
+                 "half of carts converting, it rewards flagging most carts as buyers.",
+        )
     threshold = st.session_state["lab_threshold"]
 
     target, prob = summary["target"], summary["prob"]
@@ -547,28 +601,33 @@ def threshold_lab():
     current = core.confusion_scores(counts)
     reference = core.confusion_scores(core.threshold_confusion(target, prob, frozen))
 
-    seg = st.columns(4)
-    seg[0].metric("Segment carts (sample)", f"{summary['rows']:,}",
-                  f"{summary['conversion']:.1%} converted", delta_color="off", delta_arrow="off", border=True)
-    seg[1].metric("Segment ROC-AUC", f"{summary['auc']:.3f}", f"{summary['auc'] - 0.5:+.3f} vs. random", border=True)
-    seg[2].metric("Segment avg. precision", f"{summary['ap']:.3f}",
-                  f"{summary['ap'] - summary['conversion']:+.3f} vs. base rate", border=True)
-    seg[3].metric("Best F1 cutoff on this sample", f"{sample_f1_threshold:.2f}",
-                  f"{sample_f1_threshold - frozen:+.2f} vs. frozen {frozen:.2f}",
-                  delta_color="off", border=True)
+    # Grids reflow two-up on phones instead of stacking every card in one column.
+    seg = st.grid(4, min_column_width=150, gap="small")
+    seg.metric("Segment carts (sample)", f"{summary['rows']:,}",
+               f"{summary['conversion']:.1%} converted", delta_color="off", delta_arrow="off",
+               border=True, height="stretch")
+    seg.metric("Segment ROC-AUC", f"{summary['auc']:.3f}", f"{summary['auc'] - 0.5:+.3f} vs. random",
+               border=True, height="stretch")
+    seg.metric("Segment avg. precision", f"{summary['ap']:.3f}",
+               f"{summary['ap'] - summary['conversion']:+.3f} vs. base rate", border=True, height="stretch",
+               help=AP_HELP)
+    seg.metric("Best F1 cutoff on this sample", f"{sample_f1_threshold:.2f}",
+               f"{sample_f1_threshold - frozen:+.2f} vs. frozen {frozen:.2f}",
+               delta_color="off", border=True, height="stretch")
 
     st.subheader(f"April sample results at {threshold:.2f}")
-    cols = st.columns(4)
-    for col, (key, label, inverse) in zip(cols, (
+    results = st.grid(4, min_column_width=150, gap="small")
+    for key, label, inverse in (
         ("precision", "Precision", False), ("recall", "Recall", False),
         ("f1", "F1 score", False), ("fpr", "False positive rate", True),
-    )):
+    ):
         if key == "precision" and counts["tp"] + counts["fp"] == 0:
-            col.metric(label, "N/A", "No carts flagged as buyers", delta_color="off", delta_arrow="off", border=True)
+            results.metric(label, "N/A", "No carts flagged as buyers", delta_color="off", delta_arrow="off",
+                           border=True, height="stretch")
             continue
-        col.metric(
+        results.metric(
             label, f"{current[key]:.1%}", f"{(current[key] - reference[key]) * 100:+.1f} pts vs. {frozen:.2f}",
-            delta_color="inverse" if inverse else "normal", border=True,
+            delta_color="inverse" if inverse else "normal", border=True, height="stretch",
         )
 
     left, right = st.columns(2)
@@ -642,17 +701,21 @@ def threshold_lab():
         )
         blanket_projection = None
         if population_rows is not None:
-            scaled_profit = format_dollars(blanket * population_rows / 1000)
+            scaled_profit = format_rough_dollars(blanket * population_rows / 1000)
             blanket_projection = f"≈ {scaled_profit} across {population_rows:,} April carts in this segment"
 
         st.caption("Net profit per 1,000 carts in the selected segment, compared with $0 for no intervention.")
-        m = st.columns(3)
-        m[0].metric("Blanket: everyone gets it", format_dollars(blanket), blanket_projection,
-                    delta_color="off", delta_arrow="off", border=True)
-        m[1].metric(f"Targeted below {threshold:.2f}", format_dollars(targeted_profit),
-                    f"{targeted_profit - blanket:+,.0f} vs. blanket per 1,000 carts", border=True)
-        m[2].metric("Best simulated option", best_option, f"{format_dollars(best_profit)} per 1,000 carts",
-                    delta_color="off", delta_arrow="off", border=True)
+        st.caption(
+            ":material/info: These results assume the same recovery rate at every score. The model predicts who "
+            "will buy, not who will respond to an offer, so choosing whom to target needs an uplift experiment."
+        )
+        m = st.grid(3, min_column_width=150, gap="small")
+        m.metric("Blanket: everyone gets it", format_dollars(blanket), blanket_projection,
+                 delta_color="off", delta_arrow="off", border=True, height="stretch")
+        m.metric(f"Targeted below {threshold:.2f}", format_dollars(targeted_profit),
+                 f"{targeted_profit - blanket:+,.0f} vs. blanket per 1,000 carts", border=True, height="stretch")
+        m.metric("Best simulated option", best_option, f"{format_dollars(best_profit)} per 1,000 carts",
+                 delta_color="off", delta_arrow="off", border=True, height="stretch")
 
         roi = go.Figure()
         roi.add_scatter(x=GRID, y=targeted, mode="lines", name="Targeted (prob < threshold)", line_color=TEAL,
@@ -687,7 +750,7 @@ with audit_tab:
         "April average precision",
         f"{ap:.3f}" if ap else "—",
         f"{ap - base4.get('average_precision', april_rate):+.3f} vs. base rate" if ap else None,
-        border=True,
+        border=True, help=AP_HELP,
     )
     kpi.metric(
         "April ROC-AUC",
@@ -786,7 +849,9 @@ with audit_tab:
         table, hide_index=True,
         column_config={
             **{c: st.column_config.NumberColumn(c, format="%.3f") for c in
-               ("March val. AP", "April AP", "April ROC-AUC", "Brier score", "Precision", "Recall", "F1")},
+               ("April ROC-AUC", "Precision", "Recall", "F1")},
+            **{c: st.column_config.NumberColumn(c, format="%.3f", help=AP_HELP) for c in ("March val. AP", "April AP")},
+            "Brier score": st.column_config.NumberColumn(format="%.3f", help=BRIER_HELP),
             "Lift @ top 10%": st.column_config.NumberColumn(format="%.2f×"),
             "Frozen threshold": st.column_config.NumberColumn(format="%.2f"),
         },
@@ -801,6 +866,7 @@ with audit_tab:
         f"Precision, recall and F1 use each model's frozen cutoff on all {april_rows:,} April carts. "
         f"March validation AP is shown for comparison.{ranking_change}"
     )
+    st.caption(f"{AP_HELP} {BRIER_HELP}")
 
     figures = [
         ("01_model_comparison.png",
