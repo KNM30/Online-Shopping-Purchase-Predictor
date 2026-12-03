@@ -16,6 +16,15 @@ The April 2020 holdout contains 1,745,867 eligible cart sessions, of which 50.9%
 
 [Evaluation report](outputs/handoffs/phase_4.json) · [SHAP summary](outputs/figures/05_shap_summary.png) · [Monthly conversion rates](outputs/figures/04_monthly_conversion_drift.png) · [Confusion matrix](outputs/figures/03_confusion_matrix.png)
 
+## Run the demo
+
+From the repository root, use a Python 3.14 virtual environment. The demo uses the models, April sample, and evaluation artifacts included in the repository.
+
+```sh
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
 ## Evaluation design
 
 - October 2019 supplies shopper history. November through February is training, March is validation, and April is the test period.

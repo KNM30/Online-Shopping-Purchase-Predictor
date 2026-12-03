@@ -31,15 +31,18 @@ def metric_values(at):
 def test_all_tabs_render_without_errors():
     at = new_app()
     assert not at.exception, at.exception
-    assert len(at.tabs) == 3
+    assert [tab.label.rsplit(" ", 1)[-1] for tab in at.tabs] == ["Demo", "Thresholds", "Evidence"]
     labels = metric_values(at)
-    for label in ("Events audited", "April average precision", "LightGBM (primary)",
+    for label in ("Events audited", "April average precision", "Purchase within 24 hours",
                   "Precision", "Recall", "F1 score", "False positive rate", "Raw events audited"):
         assert label in labels, label
     assert labels["April average precision"] == "0.697"
+    assert "Events audited" not in metric_values(at.tabs[0])
+    assert metric_values(at.tabs[2])["Events audited"] == "411.7M"
     assert len(at.get("plotly_chart")) >= 5  # probability bar, SHAP, confusion, histogram, ROI
     assert len(at.dataframe) == 1 and len(at.dataframe[0].value) == 3
-    assert len(at.get("image")) == 5
+    gallery = next(expander for expander in at.tabs[2].expander if expander.label == "Evaluation gallery")
+    assert len(gallery.get("image")) == 5
 
 
 def test_personas_drive_live_shap_inference():
@@ -50,18 +53,28 @@ def test_personas_drive_live_shap_inference():
         at.button(key=f"persona_{name}").click().run()
         assert not at.exception and not at.warning and not at.error
         assert len(at.tabs[0].info) == 1  # The score band, with no preset input adjustments.
-        scores[name] = float(metric_values(at)["LightGBM (primary)"].rstrip("%")) / 100
+        scores[name] = float(metric_values(at)["Purchase within 24 hours"].rstrip("%")) / 100
         assert at.toggle(key="sim_has_history").value == (name != "First-time cold-start visitor")
     assert scores["Loyal repeat buyer"] > scores["Hesitant window shopper"]
     assert all(0 < s < 1 for s in scores.values())
 
-    initial = metric_values(at)["LightGBM (primary)"]
+    at.number_input(key="sim_prior_completed_sessions").set_value(8).run()
+    assert not at.exception
+    initial = metric_values(at)["Purchase within 24 hours"]
     at.toggle(key="sim_has_history").set_value(False).run()
     assert not at.exception
-    assert metric_values(at)["LightGBM (primary)"] != initial
+    assert metric_values(at)["Purchase within 24 hours"] != initial
+    at.run()  # A full rerun while history is hidden should preserve the edited values.
+    assert not at.exception
+    hidden_keys = {
+        "sim_prior_cart_sessions", "sim_prior_purchases", "sim_prior_completed_sessions",
+        "sim_days_since_last_purchase", "sim_prior_converted_cart_sessions", "sim_days_since_last_session",
+    }
+    assert hidden_keys.isdisjoint(widget.key for widget in at.number_input)
     at.toggle(key="sim_has_history").set_value(True).run()
     assert not at.exception
-    assert metric_values(at)["LightGBM (primary)"] == initial
+    assert at.number_input(key="sim_prior_completed_sessions").value == 8
+    assert metric_values(at)["Purchase within 24 hours"] == initial
 
 
 def test_threshold_presets_and_segments():
@@ -72,6 +85,11 @@ def test_threshold_presets_and_segments():
             at.slider(key="lab_threshold").set_value(threshold).run()
             assert not at.exception, at.exception
             assert at.slider(key="lab_threshold").value == threshold
+            precision = next(metric for metric in at.tabs[1].metric if metric.label == "Precision")
+            if segment == "Cold-start visitors" and threshold == 0.95:
+                assert precision.value == "N/A" and precision.delta == "No carts flagged as buyers"
+            else:
+                assert precision.value.endswith("%")
         for key, threshold in (("lab_use_frozen", 0.34), ("lab_use_default", 0.50), ("lab_use_sample_f1", best)):
             at.button(key=key).click().run()
             assert not at.exception, at.exception
@@ -117,7 +135,7 @@ def test_simulator_shows_corrections_and_scores_invalid_prices():
     assert "Views before cart raised to 4" in notes
     assert "Unique products viewed set to 1" in notes
     assert "invalid-price flag set" in notes
-    for label in ("LightGBM (primary)", "Logistic regression"):
+    for label in ("Purchase within 24 hours", "Logistic regression"):
         assert 0 < float(metric_values(at)[label].rstrip("%")) < 100
 
 

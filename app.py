@@ -219,6 +219,12 @@ PERSONA_ICONS = {
     "Hesitant window shopper": ":material/hourglass_top:",
     "High-value impulse cart": ":material/bolt:",
 }
+PERSONA_LABELS = {
+    "Loyal repeat buyer": "Repeat buyer",
+    "First-time cold-start visitor": "First-time visitor",
+    "Hesitant window shopper": "Window shopper",
+    "High-value impulse cart": "Impulse cart",
+}
 
 
 def apply_persona(name, defaults):
@@ -282,7 +288,7 @@ april_rate = handoffs[4].get("test_split", {}).get("positive_class_rate", 0.5093
 april_rows = handoffs[4].get("test_split", {}).get("rows", 1_745_867)
 march_rate = handoffs[2].get("monthly_conversion_rates", {}).get("2020-03", {}).get("positive_class_rate", 0.6100)
 
-st.title("Cart-to-purchase conversion predictor")
+st.title("Cart-to-purchase predictor")
 st.caption(
     "At the first cart (t₀), estimate whether the same shopper makes any purchase within 24 hours, "
     "including in a later session. REES46 clickstream, Oct 2019 – Apr 2020."
@@ -291,36 +297,11 @@ st.caption(
 raw_rows = handoffs[1].get("totals", {}).get("raw_rows")
 cart_rows = handoffs[2].get("sanity_checks", {}).get("rows")
 ap, auc, lift = lgb4.get("average_precision"), lgb4.get("roc_auc"), lgb4.get("lift_at_top_10_percent")
-kpi = st.columns(4)
-kpi[0].metric(
-    "Events audited",
-    f"{raw_rows / 1e6:.1f}M" if raw_rows else "411.7M",
-    f"{cart_rows / 1e6:.2f}M cart sessions modeled" if cart_rows else "9.97M cart sessions modeled",
-    delta_color="off", delta_arrow="off", border=True,
-)
-kpi[1].metric(
-    "April average precision",
-    f"{ap:.3f}" if ap else "—",
-    f"{ap - base4.get('average_precision', april_rate):+.3f} vs. base rate" if ap else None,
-    border=True,
-)
-kpi[2].metric(
-    "April ROC-AUC",
-    f"{auc:.3f}" if auc else "—",
-    f"{auc - 0.5:+.3f} vs. random ranking" if auc else None,
-    border=True,
-)
-kpi[3].metric(
-    "Top-10% lift",
-    f"{lift:.2f}×" if lift else "—",
-    f"≈{lift * april_rate:.1%} of top-scored carts convert" if lift else None,
-    delta_arrow="off", border=True,
-)
 
 sim_tab, lab_tab, audit_tab = st.tabs([
-    ":material/touch_app: Live cart simulator",
-    ":material/tune: Distribution shift & threshold lab",
-    ":material/fact_check: Pipeline audit & evaluation",
+    ":material/touch_app: Demo",
+    ":material/tune: Thresholds",
+    ":material/fact_check: Evidence",
 ])
 
 
@@ -332,32 +313,33 @@ def simulator():
     vocab = metadata["categorical_vocabularies"]
     category_map = defaults.get("sub_to_main_category", {})
 
-    st.markdown("**Pick a shopper persona**, then tweak any signal — predictions update instantly.")
-    with st.container(horizontal=True):
+    st.markdown("**Pick a shopper to see their purchase estimate.**")
+    with st.grid(4, min_column_width=132, gap="xsmall"):
         for name in PERSONAS:
             st.button(
-                name, key=f"persona_{name}", icon=PERSONA_ICONS[name],
+                PERSONA_LABELS[name], key=f"persona_{name}", icon=PERSONA_ICONS[name],
                 type="primary" if st.session_state.get("sim_persona") == name else "secondary",
-                on_click=apply_persona, args=(name, defaults),
+                on_click=apply_persona, args=(name, defaults), width="stretch", wrap=True,
             )
 
-    controls, results = st.columns([5, 6], gap="large")
-    with controls:
+    prediction = st.container(gap="xsmall")
+    with st.expander("Customize this cart", icon=":material/settings:"):
         has_history = st.toggle("Returning shopper (has completed earlier sessions)", key="sim_has_history")
-        with st.container(border=True):
-            st.markdown(":material/history: **Shopper history** (sessions that ended before this session began)")
-            st.number_input(
-                "Prior cart sessions", 0, 2000, step=1, key="sim_prior_cart_sessions", disabled=not has_history,
-                help="Enter zero if the shopper had no eligible earlier cart sessions. "
-                     "The conversion rate uses the prior converted cart count in Advanced session context.",
-            )
-            c1, c2, c3 = st.columns(3)
-            c1.number_input("Prior purchases", 0, 500, step=1, key="sim_prior_purchases", disabled=not has_history)
-            c2.number_input("Prior sessions", 1, 2000, step=1, key="sim_prior_completed_sessions", disabled=not has_history)
-            c3.number_input(
-                "Days since last purchase", 0.0, 200.0, step=1.0, key="sim_days_since_last_purchase",
-                disabled=not has_history or st.session_state["sim_prior_purchases"] == 0,
-            )
+        if has_history:
+            with st.container(border=True):
+                st.markdown(":material/history: **Shopper history** (sessions that ended before this session began)")
+                st.number_input(
+                    "Prior cart sessions", 0, 2000, step=1, key="sim_prior_cart_sessions", persist_state="page",
+                    help="Enter zero if the shopper had no eligible earlier cart sessions. "
+                         "The conversion rate uses the prior converted cart count in Advanced session context.",
+                )
+                c1, c2, c3 = st.columns(3)
+                c1.number_input("Prior purchases", 0, 500, step=1, key="sim_prior_purchases", persist_state="page")
+                c2.number_input("Prior sessions", 1, 2000, step=1, key="sim_prior_completed_sessions", persist_state="page")
+                c3.number_input(
+                    "Days since last purchase", 0.0, 200.0, step=1.0, key="sim_days_since_last_purchase",
+                    persist_state="page", disabled=st.session_state["sim_prior_purchases"] == 0,
+                )
         with st.container(border=True):
             st.markdown(":material/shopping_cart: **This cart**")
             c1, c2 = st.columns(2)
@@ -380,12 +362,13 @@ def simulator():
             st.slider("Hour of day (UTC)", 0, 23, key="sim_hour_of_day")
 
         with st.expander("Advanced session context", icon=":material/settings:"):
-            c1, c2 = st.columns(2)
-            c1.number_input("Prior converted cart sessions", 0, 2000, step=1,
-                            key="sim_prior_converted_cart_sessions", disabled=not has_history,
-                            help="Eligible earlier cart sessions with a purchase in the same session at or after first cart.")
-            c2.number_input("Days since last session", 0.0, 200.0, step=0.5,
-                            key="sim_days_since_last_session", disabled=not has_history)
+            if has_history:
+                c1, c2 = st.columns(2)
+                c1.number_input("Prior converted cart sessions", 0, 2000, step=1,
+                                key="sim_prior_converted_cart_sessions", persist_state="page",
+                                help="Eligible earlier cart sessions with a purchase in the same session at or after first cart.")
+                c2.number_input("Days since last session", 0.0, 200.0, step=0.5,
+                                key="sim_days_since_last_session", persist_state="page")
             c1, c2 = st.columns(2)
             c1.number_input("Views before cart", 0, 500, step=1, key="sim_views_before_cart")
             c2.number_input("Unique products viewed", 0, 500, step=1, key="sim_unique_products_viewed")
@@ -404,36 +387,56 @@ def simulator():
 
     s = {key[4:]: value for key, value in st.session_state.items() if str(key).startswith("sim_")}
     raw = {
-        "has_history": s["has_history"],
+        "has_history": has_history,
         "elapsed_seconds_to_first_cart": s["elapsed"],
         **{k: s[k] for k in (
-            "prior_purchases", "prior_completed_sessions", "prior_cart_sessions", "prior_converted_cart_sessions",
-            "days_since_last_purchase", "days_since_last_session", "cart_brand", "cart_sub_category",
+            "cart_brand", "cart_sub_category",
             "cart_main_category", "cart_price", "views_of_carted_product", "views_before_cart",
             "unique_products_viewed", "unique_brands_viewed", "unique_categories_viewed", "viewed_price_min",
             "viewed_price_max", "viewed_price_mean", "viewed_price_std", "day_of_week", "hour_of_day",
         )},
     }
+    if has_history:
+        raw.update({k: s[k] for k in (
+            "prior_purchases", "prior_completed_sessions", "prior_cart_sessions", "prior_converted_cart_sessions",
+            "days_since_last_purchase", "days_since_last_session",
+        )})
     row, notes = core.build_feature_row(raw, metadata)
+    p_lgb = float(core.score_lightgbm(booster, row, metadata)[0])
+    p_lr = float(core.score_logistic(lr[0], lr[1], row)[0]) if lr else None
+    shap_values, base_value = explain_row(explainer, row)
 
-    with results:
+    with prediction:
         if notes:
             st.info("\n\n".join(notes), title="Input adjustments applied before scoring", icon=":material/info:")
 
-        p_lgb = float(core.score_lightgbm(booster, row, metadata)[0])
-        p_lr = float(core.score_logistic(lr[0], lr[1], row)[0]) if lr else None
-        shap_values, base_value = explain_row(explainer, row)
-        cards = st.columns(3)
-        cards[0].metric(
-            "LightGBM (primary)", f"{p_lgb:.1%}", f"{(p_lgb - baseline_rate) * 100:+.1f} pts vs. base rate",
-            border=True, height="stretch",
+        st.metric(
+            "Purchase within 24 hours", f"{p_lgb:.1%}", f"{(p_lgb - baseline_rate) * 100:+.1f} pts vs. training base rate",
+            border=True, help="Estimate from the primary LightGBM model.",
         )
-        cards[1].metric(
+        if p_lgb >= HIGH_SCORE_CUTOFF:
+            band = "Higher purchase score"
+            band_range = f"At or above {HIGH_SCORE_CUTOFF:.0%}."
+        elif p_lgb >= frozen:
+            band = "Middle purchase score"
+            band_range = f"At or above the frozen {frozen:.0%} cutoff and below {HIGH_SCORE_CUTOFF:.0%}."
+        else:
+            band = "Lower purchase score"
+            band_range = f"Below the frozen {frozen:.0%} cutoff."
+        st.info(
+            f"{band_range} Score bands are illustrative. Measuring reminder or discount effects would require an experiment.",
+            title=band, icon=":material/insights:",
+        )
+
+    takeaway = st.empty()
+    with st.expander("Model comparison and SHAP details", icon=":material/analytics:"):
+        cards = st.columns(2)
+        cards[0].metric(
             "Logistic regression", f"{p_lr:.1%}" if p_lr is not None else "n/a",
             f"{(p_lr - baseline_rate) * 100:+.1f} pts vs. base rate" if p_lr is not None else "Model file not deployed",
             delta_color="normal" if p_lr is not None else "off", border=True, height="stretch",
         )
-        cards[2].metric(
+        cards[1].metric(
             "Training base rate", f"{baseline_rate:.1%}", "Nov–Feb conversion prior",
             delta_color="off", delta_arrow="off", border=True, height="stretch",
         )
@@ -460,20 +463,6 @@ def simulator():
             alt=f"LightGBM purchase probability {p_lgb:.0%} against the {frozen:.2f} frozen threshold",
         )
 
-        if p_lgb >= HIGH_SCORE_CUTOFF:
-            band = "Higher purchase score"
-            band_range = f"At or above {HIGH_SCORE_CUTOFF:.0%}."
-        elif p_lgb >= frozen:
-            band = "Middle purchase score"
-            band_range = f"At or above the frozen {frozen:.0%} cutoff and below {HIGH_SCORE_CUTOFF:.0%}."
-        else:
-            band = "Lower purchase score"
-            band_range = f"Below the frozen {frozen:.0%} cutoff."
-        st.info(
-            f"{band_range} Score bands are illustrative. Measuring reminder or discount effects would require an experiment.",
-            title=band, icon=":material/insights:",
-        )
-
         order = np.argsort(-np.abs(shap_values))[:10][::-1]
         feats = [metadata["feature_order"][i] for i in order]
         vals = shap_values[order]
@@ -498,6 +487,13 @@ def simulator():
             f"Reference log-odds {base_value:+.2f} + feature contributions {shap_values.sum():+.2f} "
             f"= {base_value + shap_values.sum():+.2f} → {p_lgb:.1%}. Computed live with TreeExplainer on this exact row."
         )
+
+    if top_up and top_down:
+        takeaway.caption(f"In this prediction, {top_up.lower()} pushed the score up most and {top_down.lower()} pushed it down most.")
+    elif top_up:
+        takeaway.caption(f"In this prediction, {top_up.lower()} pushed the score up most.")
+    elif top_down:
+        takeaway.caption(f"In this prediction, {top_down.lower()} pushed the score down most.")
 
 
 with sim_tab:
@@ -547,9 +543,9 @@ def threshold_lab():
     threshold = st.session_state["lab_threshold"]
 
     target, prob = summary["target"], summary["prob"]
-    current = core.confusion_scores(core.threshold_confusion(target, prob, threshold))
-    reference = core.confusion_scores(core.threshold_confusion(target, prob, frozen))
     counts = core.threshold_confusion(target, prob, threshold)
+    current = core.confusion_scores(counts)
+    reference = core.confusion_scores(core.threshold_confusion(target, prob, frozen))
 
     seg = st.columns(4)
     seg[0].metric("Segment carts (sample)", f"{summary['rows']:,}",
@@ -567,6 +563,9 @@ def threshold_lab():
         ("precision", "Precision", False), ("recall", "Recall", False),
         ("f1", "F1 score", False), ("fpr", "False positive rate", True),
     )):
+        if key == "precision" and counts["tp"] + counts["fp"] == 0:
+            col.metric(label, "N/A", "No carts flagged as buyers", delta_color="off", delta_arrow="off", border=True)
+            continue
         col.metric(
             label, f"{current[key]:.1%}", f"{(current[key] - reference[key]) * 100:+.1f} pts vs. {frozen:.2f}",
             delta_color="inverse" if inverse else "normal", border=True,
@@ -677,6 +676,32 @@ with lab_tab:
 
 # ---------------------------------------------------------------- tab 3
 with audit_tab:
+    kpi = st.grid(4, min_column_width=210, gap="small")
+    kpi.metric(
+        "Events audited",
+        f"{raw_rows / 1e6:.1f}M" if raw_rows else "411.7M",
+        f"{cart_rows / 1e6:.2f}M cart sessions modeled" if cart_rows else "9.97M cart sessions modeled",
+        delta_color="off", delta_arrow="off", border=True,
+    )
+    kpi.metric(
+        "April average precision",
+        f"{ap:.3f}" if ap else "—",
+        f"{ap - base4.get('average_precision', april_rate):+.3f} vs. base rate" if ap else None,
+        border=True,
+    )
+    kpi.metric(
+        "April ROC-AUC",
+        f"{auc:.3f}" if auc else "—",
+        f"{auc - 0.5:+.3f} vs. random ranking" if auc else None,
+        border=True,
+    )
+    kpi.metric(
+        "Top-10% lift",
+        f"{lift:.2f}×" if lift else "—",
+        f"≈{lift * april_rate:.1%} of top-scored carts convert" if lift else None,
+        delta_arrow="off", border=True,
+    )
+
     p1, p2, p3 = handoffs[1], handoffs[2], handoffs[3]
     audit = p1.get("session_audit", {})
     months = p1.get("months", {})
@@ -777,7 +802,6 @@ with audit_tab:
         f"March validation AP is shown for comparison.{ranking_change}"
     )
 
-    st.subheader("Evaluation gallery")
     figures = [
         ("01_model_comparison.png",
          "LightGBM leads the base rate and logistic regression on average precision, ROC-AUC and top-10% lift; "
@@ -799,8 +823,10 @@ with audit_tab:
          "Longer times to first cart tend to contribute to lower model scores.",
          "Shopper history features have the largest average contributions to LightGBM scores"),
     ]
-    with st.grid(2, gap="medium"):
+    with st.expander("Evaluation gallery", icon=":material/collections:"):
+        gallery = st.grid(2, min_column_width=320, gap="small")
         for file, caption, alt in figures:
             path = core.FIGURE_DIR / file
             if path.exists():
-                st.image(str(path), caption=caption, alt=alt, width="stretch")
+                with gallery.cell(), st.container(border=True, gap="xsmall", height="stretch"):
+                    st.image(str(path), caption=caption, alt=alt, width="stretch")
