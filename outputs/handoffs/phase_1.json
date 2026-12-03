@@ -66,7 +66,7 @@
     "raw_nonpositive_price_rows": 714465,
     "retained_null_event_type_rows": 0,
     "source_bytes": 17668345567,
-    "parquet_bytes": 14762424240,
+    "parquet_bytes": 14762147637,
     "exact_duplicate_rate": 0.00336261661783971,
     "raw_null_rates": {
       "brand": 0.1352184855788788,
@@ -94,7 +94,7 @@
       "source": "data/raw/2019-Oct.csv.gz",
       "source_bytes": 1741928540,
       "parquet": "data/processed/2019-Oct.parquet",
-      "parquet_bytes": 1523494431,
+      "parquet_bytes": 1523677582,
       "output_rows": 42418542,
       "exact_duplicate_rows": 30220,
       "exact_duplicate_rate": 0.0007119170772557712,
@@ -131,7 +131,7 @@
         "view": 40777328
       },
       "retained_null_event_type_rows": 0,
-      "runtime_seconds": 99.018
+      "runtime_seconds": 56.248
     },
     "2019-Nov": {
       "raw_rows": 67501979,
@@ -146,7 +146,7 @@
       "source": "data/raw/2019-Nov.csv.gz",
       "source_bytes": 2890421023,
       "parquet": "data/processed/2019-Nov.parquet",
-      "parquet_bytes": 2410507037,
+      "parquet_bytes": 2410157239,
       "output_rows": 67401450,
       "exact_duplicate_rows": 100519,
       "exact_duplicate_rate": 0.0014891267113813064,
@@ -183,7 +183,7 @@
         "view": 63554512
       },
       "retained_null_event_type_rows": 0,
-      "runtime_seconds": 345.164
+      "runtime_seconds": 158.106
     },
     "2019-Dec": {
       "raw_rows": 67542878,
@@ -198,7 +198,7 @@
       "source": "data/raw/2019-Dec.csv.gz",
       "source_bytes": 2951549375,
       "parquet": "data/processed/2019-Dec.parquet",
-      "parquet_bytes": 2425017613,
+      "parquet_bytes": 2425301308,
       "output_rows": 67430738,
       "exact_duplicate_rows": 112119,
       "exact_duplicate_rate": 0.0016599677615158773,
@@ -235,7 +235,7 @@
         "view": 62984129
       },
       "retained_null_event_type_rows": 0,
-      "runtime_seconds": 246.985
+      "runtime_seconds": 226.227
     },
     "2020-Jan": {
       "raw_rows": 55967041,
@@ -250,7 +250,7 @@
       "source": "data/raw/2020-Jan.csv.gz",
       "source_bytes": 2390063923,
       "parquet": "data/processed/2020-Jan.parquet",
-      "parquet_bytes": 2015709045,
+      "parquet_bytes": 2015603829,
       "output_rows": 55829426,
       "exact_duplicate_rows": 137596,
       "exact_duplicate_rate": 0.0024585183983552032,
@@ -287,7 +287,7 @@
         "view": 52480480
       },
       "retained_null_event_type_rows": 0,
-      "runtime_seconds": 183.823
+      "runtime_seconds": 182.688
     },
     "2020-Feb": {
       "raw_rows": 55318565,
@@ -302,7 +302,7 @@
       "source": "data/raw/2020-Feb.csv.gz",
       "source_bytes": 2347087112,
       "parquet": "data/processed/2020-Feb.parquet",
-      "parquet_bytes": 1968371084,
+      "parquet_bytes": 1968374294,
       "output_rows": 54614636,
       "exact_duplicate_rows": 703916,
       "exact_duplicate_rate": 0.012724769704347898,
@@ -339,7 +339,7 @@
         "view": 50908974
       },
       "retained_null_event_type_rows": 0,
-      "runtime_seconds": 201.096
+      "runtime_seconds": 199.542
     },
     "2020-Mar": {
       "raw_rows": 56341241,
@@ -354,7 +354,7 @@
       "source": "data/raw/2020-Mar.csv.gz",
       "source_bytes": 2417362205,
       "parquet": "data/processed/2020-Mar.parquet",
-      "parquet_bytes": 2027340424,
+      "parquet_bytes": 2027278658,
       "output_rows": 56175279,
       "exact_duplicate_rows": 165912,
       "exact_duplicate_rate": 0.0029447700663888464,
@@ -391,7 +391,7 @@
         "view": 52333465
       },
       "retained_null_event_type_rows": 0,
-      "runtime_seconds": 216.029
+      "runtime_seconds": 220.058
     },
     "2020-Apr": {
       "raw_rows": 66589268,
@@ -406,7 +406,7 @@
       "source": "data/raw/2020-Apr.csv.gz",
       "source_bytes": 2929933389,
       "parquet": "data/processed/2020-Apr.parquet",
-      "parquet_bytes": 2391984606,
+      "parquet_bytes": 2391754727,
       "output_rows": 66455022,
       "exact_duplicate_rows": 134140,
       "exact_duplicate_rate": 0.002014438723068708,
@@ -443,7 +443,7 @@
         "view": 62333422
       },
       "retained_null_event_type_rows": 0,
-      "runtime_seconds": 337.301
+      "runtime_seconds": 333.327
     }
   },
   "session_audit": {
@@ -483,5 +483,5 @@
     "abandonment_audit": "Requires a complete 24h window in the selected data, with no split buffers. Another-session purchase must be in (t0, t0+24h].",
     "phase_2_target_review": "More than 5% of observed abandoners purchased in another session. Review a same-user 24h target before starting Phase 2."
   },
-  "runtime_seconds": 1956.489
+  "runtime_seconds": 1700.366
 }

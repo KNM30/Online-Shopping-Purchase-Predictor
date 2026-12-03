@@ -3,7 +3,7 @@
   "test_one_month": false,
   "seed": 42,
   "threads": 8,
-  "model_artifact_directory": "models/phase_3-ce24bb45a069",
+  "model_artifact_directory": "models/phase_3-ed194114c269",
   "test_split": {
     "rows": 1745867,
     "positives": 889136,
@@ -11,7 +11,7 @@
     "start_utc": "2020-04-01",
     "end_exclusive_utc": "2020-05-01",
     "output_path": "data/features/test.parquet",
-    "output_bytes": 103720200
+    "output_bytes": 103711237
   },
   "probability_comparison": ">=",
   "lift_definition": "Top ceil(10% of rows) with proportional credit for cutoff ties",
@@ -32,57 +32,75 @@
         "f1": 0.6748652658080465,
         "precision": 0.5092804892927124,
         "recall": 1.0
+      },
+      "precision_at_recall_0_20": {
+        "recall_target": 0.2,
+        "threshold": 0.533487874889064,
+        "precision": 0.5092804892927124,
+        "recall": 1.0
       }
     },
     "logistic_regression": {
-      "average_precision": 0.6651875005014356,
-      "roc_auc": 0.6591622083034101,
-      "brier_score": 0.232941235738339,
-      "lift_at_top_10_percent": 1.519360006409343,
+      "average_precision": 0.6651752804414941,
+      "roc_auc": 0.6591731037900139,
+      "brier_score": 0.23293417905831165,
+      "lift_at_top_10_percent": 1.5191013287663486,
       "at_0_50": {
         "threshold": 0.5,
-        "f1": 0.6128876123456289,
-        "precision": 0.6323616133319139,
-        "recall": 0.5945772075363049
+        "f1": 0.6128507509237991,
+        "precision": 0.6324027346058775,
+        "recall": 0.5944714869266344
       },
       "at_frozen_threshold": {
         "threshold": 0.32,
-        "f1": 0.6750048324789344,
-        "precision": 0.5367471939393739,
-        "recall": 0.9092006172284105
+        "f1": 0.6750497957029784,
+        "precision": 0.5367781849230256,
+        "recall": 0.9092748465926472
+      },
+      "precision_at_recall_0_20": {
+        "recall_target": 0.2,
+        "threshold": 0.7821698188781738,
+        "precision": 0.7618217336543487,
+        "recall": 0.20000202443720647
       }
     },
     "lightgbm": {
-      "average_precision": 0.6972470464338381,
-      "roc_auc": 0.6898711013839471,
-      "brier_score": 0.22472525778178598,
-      "lift_at_top_10_percent": 1.6042175201655868,
+      "average_precision": 0.6977983017041268,
+      "roc_auc": 0.691383960451307,
+      "brier_score": 0.22452004189338248,
+      "lift_at_top_10_percent": 1.605016046802657,
       "at_0_50": {
         "threshold": 0.5,
-        "f1": 0.6443880646037007,
-        "precision": 0.6401095547451898,
-        "recall": 0.6487241546849976
+        "f1": 0.6466081135457846,
+        "precision": 0.6400179807566241,
+        "recall": 0.653335372766371
       },
       "at_frozen_threshold": {
         "threshold": 0.34,
-        "f1": 0.6888065083107106,
-        "precision": 0.566605641457668,
-        "recall": 0.8782121070342445
+        "f1": 0.6899540313502567,
+        "precision": 0.5682992195810245,
+        "recall": 0.877880324269853
+      },
+      "precision_at_recall_0_20": {
+        "recall_target": 0.2,
+        "threshold": 0.8156103628739946,
+        "precision": 0.8003708671269499,
+        "recall": 0.20000089974986954
       }
     }
   },
   "lightgbm_confusion_matrices": {
     "at_0_50": {
-      "tn": 532433,
-      "fp": 324298,
-      "fn": 312332,
-      "tp": 576804
+      "tn": 529998,
+      "fp": 326733,
+      "fn": 308232,
+      "tp": 580904
     },
     "at_frozen_threshold": {
-      "tn": 259462,
-      "fp": 597269,
-      "fn": 108286,
-      "tp": 780850
+      "tn": 263793,
+      "fp": 592938,
+      "fn": 108581,
+      "tp": 780555
     }
   },
   "shap": {
@@ -90,81 +108,81 @@
     "output": "log_odds",
     "top_15_mean_absolute_shap": [
       {
-        "feature": "prior_cart_conversion_rate",
-        "importance": 0.3702751247404925
+        "feature": "prior_purchases",
+        "importance": 0.3926328833536732
       },
       {
-        "feature": "prior_purchases",
-        "importance": 0.3673453427137206
+        "feature": "prior_cart_conversion_rate",
+        "importance": 0.35461651168082076
       },
       {
         "feature": "prior_completed_sessions",
-        "importance": 0.2098804950691682
+        "importance": 0.22012311806046372
       },
       {
         "feature": "days_since_last_purchase",
-        "importance": 0.1825621133537238
-      },
-      {
-        "feature": "day_of_week",
-        "importance": 0.12400342943798826
+        "importance": 0.19403696344095003
       },
       {
         "feature": "cart_brand",
-        "importance": 0.11696381779409
+        "importance": 0.12329387234860727
+      },
+      {
+        "feature": "day_of_week",
+        "importance": 0.11939307172123176
       },
       {
         "feature": "elapsed_seconds_to_first_cart",
-        "importance": 0.0996674369323627
+        "importance": 0.10663695591571681
       },
       {
         "feature": "days_since_last_session",
-        "importance": 0.09946262150603409
+        "importance": 0.1044816828771242
       },
       {
         "feature": "hour_of_day",
-        "importance": 0.0962271959142398
+        "importance": 0.09735541259226477
       },
       {
         "feature": "cart_sub_category",
-        "importance": 0.08824777376386077
-      },
-      {
-        "feature": "viewed_price_min",
-        "importance": 0.0743775018160538
+        "importance": 0.09242903574257758
       },
       {
         "feature": "unique_products_viewed",
-        "importance": 0.06882534961575758
+        "importance": 0.08405047840176536
+      },
+      {
+        "feature": "viewed_price_min",
+        "importance": 0.07558904027301598
       },
       {
         "feature": "cart_price",
-        "importance": 0.05992680533317119
+        "importance": 0.06963151245895102
       },
       {
         "feature": "views_of_carted_product",
-        "importance": 0.05296546215262698
+        "importance": 0.05172969935264503
       },
       {
         "feature": "cart_to_mean_viewed_price_ratio",
-        "importance": 0.03489278587188745
+        "importance": 0.03692223465723002
       }
     ]
   },
   "figures": {
     "01_model_comparison": {
       "path": "outputs/figures/01_model_comparison.png",
-      "bytes": 133877,
+      "bytes": 132450,
       "dpi": 300
     },
     "02_pr_curve": {
       "path": "outputs/figures/02_pr_curve.png",
-      "bytes": 168034,
+      "bytes": 168843,
       "dpi": 300
     },
     "03_confusion_matrix": {
       "path": "outputs/figures/03_confusion_matrix.png",
-      "bytes": 158881,
+      "bytes": 157148,
       "dpi": 300
     },
     "04_monthly_conversion_drift": {
@@ -174,11 +192,11 @@
     },
     "05_shap_summary": {
       "path": "outputs/figures/05_shap_summary.png",
-      "bytes": 467747,
+      "bytes": 462921,
       "dpi": 300
     }
   },
-  "peak_rss_gib": 0.815,
-  "runtime_seconds": 163.612,
+  "peak_rss_gib": 0.82,
+  "runtime_seconds": 92.31,
   "handoff_path": "outputs/handoffs/phase_4.json"
 }

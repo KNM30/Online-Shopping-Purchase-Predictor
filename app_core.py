@@ -13,7 +13,6 @@ import pandas as pd
 from scipy import sparse
 
 ROOT = Path(__file__).resolve().parent
-MODEL_DIR = ROOT / "models" / "phase_3-ce24bb45a069"
 HANDOFF_DIR = ROOT / "outputs" / "handoffs"
 FIGURE_DIR = ROOT / "outputs" / "figures"
 APP_DATA_DIR = ROOT / "app_data"
@@ -23,11 +22,32 @@ TEST_PATH = ROOT / "data" / "features" / "test.parquet"
 
 SAMPLE_COLUMNS = ["target", "prob_lgb", "prob_lr", "has_history", "cart_main_category", "cart_price"]
 DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]  # 0 = Sunday, per Phase 2
+# Threshold lab grid; per-segment best-F1 cutoffs are chosen from it.
+LAB_GRID = np.round(np.arange(0.05, 0.951, 0.01), 2)
 
 
 def read_json(path):
     path = Path(path)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def resolve_model_dir():
+    """The model directory of the most recent full training run, as recorded by 03_train_models.py."""
+    handoff = HANDOFF_DIR / "phase_3.json"
+    if not handoff.is_file():
+        raise FileNotFoundError(f"Missing {handoff}; run 03_train_models.py to train and record a model.")
+    path = read_json(handoff).get("artifacts", {}).get("metadata", {}).get("path")
+    if not path:
+        raise FileNotFoundError(f"{handoff} names no model artifacts; run 03_train_models.py to train and record a model.")
+    model_dir = (ROOT / path).parent
+    if not model_dir.is_dir():
+        raise FileNotFoundError(
+            f"Model directory {model_dir} named in {handoff} does not exist; run 03_train_models.py to recreate it."
+        )
+    return model_dir
+
+
+MODEL_DIR = resolve_model_dir()
 
 
 def load_metadata():
@@ -241,3 +261,35 @@ def threshold_curve(target, probabilities, thresholds):
     with np.errstate(divide="ignore", invalid="ignore"):
         f1 = np.where(tp > 0, 2 * tp / (2 * tp + fp + fn), 0.0)
     return pd.DataFrame({"threshold": thresholds, "tp": tp, "fp": fp, "fn": fn, "tn": tn, "f1": f1})
+
+
+def best_f1_threshold(curve):
+    """Pipeline tie-break: best F1, then closest to 0.50, then higher threshold."""
+    thresholds, f1 = curve["threshold"].to_numpy(), curve["f1"].to_numpy()
+    best = max(range(len(thresholds)), key=lambda i: (round(f1[i], 12), -abs(thresholds[i] - 0.5), thresholds[i]))
+    return float(thresholds[best])
+
+
+def targeted_profit_per_1000(tn, fn, rows, profit, cost, recovery_rate):
+    """Contact every cart scored below the cutoff (tn + fn). Each contacted abandoner (tn) is recovered
+    at the assumed rate and earns the order profit; every contact costs the intervention cost."""
+    return (tn * recovery_rate * profit - (tn + fn) * cost) * 1000 / rows
+
+
+def blanket_profit_per_1000(abandoners, rows, profit, cost, recovery_rate):
+    """Contact every cart: recover abandoners at the assumed rate, pay the cost for all rows."""
+    return (abandoners * recovery_rate * profit - rows * cost) * 1000 / rows
+
+
+def format_dollars(amount):
+    return f"{'-' if amount < 0 else ''}${abs(amount):,.0f}"
+
+
+def format_rough_dollars(amount):
+    """Round projections built on illustrative assumptions so they don't read as forecasts."""
+    sign, value = "-" if amount < 0 else "", abs(amount)
+    if value >= 100_000:
+        return f"{sign}${value / 1e6:.1f}M"
+    if value >= 1_000:
+        return f"{sign}${value / 1e3:.0f}k"
+    return f"{sign}${value:,.0f}"

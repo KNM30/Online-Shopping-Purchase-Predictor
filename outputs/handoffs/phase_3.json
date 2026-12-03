@@ -299,7 +299,7 @@
       "min_child_samples": 20,
       "min_child_weight": 0.001,
       "min_split_gain": 0.0,
-      "n_estimators": 500,
+      "n_estimators": 5000,
       "n_jobs": 8,
       "num_leaves": 31,
       "objective": "binary",
@@ -315,7 +315,7 @@
       "force_col_wise": true,
       "verbosity": -1,
       "early_stopping_rounds": 30,
-      "best_iteration": 500
+      "best_iteration": 1553
     }
   },
   "phase": 3,
@@ -360,211 +360,211 @@
     },
     "logistic_regression": {
       "train": {
-        "average_precision": 0.7735555729450204,
-        "roc_auc": 0.7407414878908956
+        "average_precision": 0.7735595145700438,
+        "roc_auc": 0.7407676176616502
       },
       "validation": {
-        "average_precision": 0.820313166401371,
-        "roc_auc": 0.7380403027523302,
-        "brier_score": 0.20077843964099884,
-        "lift_at_top_10_percent": 1.5342424653233733,
+        "average_precision": 0.8203098076348516,
+        "roc_auc": 0.7380457788157723,
+        "brier_score": 0.20079085230827332,
+        "lift_at_top_10_percent": 1.5342528602017258,
         "at_0_50": {
           "threshold": 0.5,
-          "f1": 0.7202872782167539,
-          "precision": 0.7579571393796876,
-          "recall": 0.6861844615082364
+          "f1": 0.7202163376150152,
+          "precision": 0.7579903064271604,
+          "recall": 0.6860285381352188
         },
         "at_optimal_f1": {
           "threshold": 0.32,
-          "f1": 0.7660342292035209,
-          "precision": 0.6492619978192681,
-          "recall": 0.9340215444521944
+          "f1": 0.7661110793751753,
+          "precision": 0.6493663887955425,
+          "recall": 0.9340340183220358
         }
       },
       "importance_type": "absolute_standardized_coefficient",
       "top_15_importances": [
         {
           "feature": "cart_brand_silverlit",
-          "importance": 2.1638386249542236
+          "importance": 2.0226187705993652
         },
         {
           "feature": "cart_brand_rivertoys",
-          "importance": 1.1015427112579346
+          "importance": 1.0712841749191284
         },
         {
           "feature": "cart_brand_skad",
-          "importance": 0.8539914488792419
+          "importance": 0.9132178425788879
         },
         {
           "feature": "prior_converted_cart_sessions",
-          "importance": 0.591151237487793
+          "importance": 0.5890014171600342
         },
         {
           "feature": "prior_purchases",
-          "importance": 0.5356165170669556
+          "importance": 0.5394747853279114
         },
         {
           "feature": "cart_brand_rowenta",
-          "importance": 0.457538902759552
+          "importance": 0.44110652804374695
         },
         {
           "feature": "cart_brand_dinastia",
-          "importance": 0.39193153381347656
+          "importance": 0.40601566433906555
         },
         {
           "feature": "cart_brand_lego",
-          "importance": 0.38026002049446106
-        },
-        {
-          "feature": "cart_brand_oppo",
-          "importance": 0.37382540106773376
-        },
-        {
-          "feature": "cart_brand_rondell",
-          "importance": 0.3729536533355713
+          "importance": 0.398322194814682
         },
         {
           "feature": "cart_brand_epson",
-          "importance": 0.3697695732116699
+          "importance": 0.3943789005279541
         },
         {
-          "feature": "cart_brand_arg",
-          "importance": 0.36527344584465027
+          "feature": "cart_brand_rondell",
+          "importance": 0.39222875237464905
         },
         {
           "feature": "cart_sub_category_scarf",
-          "importance": 0.3624071180820465
+          "importance": 0.3884071111679077
+        },
+        {
+          "feature": "cart_brand_oppo",
+          "importance": 0.38434162735939026
         },
         {
           "feature": "cart_brand_lenovo",
-          "importance": 0.3603866398334503
+          "importance": 0.35154852271080017
         },
         {
-          "feature": "cart_sub_category_lawn_mower",
-          "importance": 0.3419317901134491
+          "feature": "cart_brand_kapsen",
+          "importance": 0.35101261734962463
+        },
+        {
+          "feature": "cart_brand_arg",
+          "importance": 0.3473949134349823
         }
       ],
-      "iterations": 308
+      "iterations": 285
     },
     "lightgbm": {
       "train": {
-        "average_precision": 0.8105405777992081,
-        "roc_auc": 0.7838788476212634
+        "average_precision": 0.8157508742870159,
+        "roc_auc": 0.7899400169055011
       },
       "validation": {
-        "average_precision": 0.8422472740520618,
-        "roc_auc": 0.7700037276907189,
-        "brier_score": 0.18961047098771222,
-        "lift_at_top_10_percent": 1.5644084023024811,
+        "average_precision": 0.8431205026909242,
+        "roc_auc": 0.7714520978799804,
+        "brier_score": 0.18908272248693392,
+        "lift_at_top_10_percent": 1.5658532903934859,
         "at_0_50": {
           "threshold": 0.5,
-          "f1": 0.7480146761688884,
-          "precision": 0.7709946994672987,
-          "recall": 0.7263648752457093
+          "f1": 0.7498040547322651,
+          "precision": 0.7708134596321906,
+          "recall": 0.7299095332589752
         },
         "at_optimal_f1": {
           "threshold": 0.34,
-          "f1": 0.7804863716051438,
-          "precision": 0.6825669356942352,
-          "recall": 0.911205797023111
+          "f1": 0.7813275513169577,
+          "precision": 0.6847261192546701,
+          "recall": 0.9096631951193905
         }
       },
       "importance_type": "gain",
       "top_15_importances": [
         {
           "feature": "prior_cart_conversion_rate",
-          "importance": 7470243.981870651
+          "importance": 7492769.675584316
         },
         {
           "feature": "days_since_last_purchase",
-          "importance": 2213774.7668390274
+          "importance": 2275212.1489681005
         },
         {
           "feature": "prior_purchases",
-          "importance": 1579319.8823661804
+          "importance": 1627342.2036360502
         },
         {
           "feature": "day_of_week",
-          "importance": 1084324.8107881546
+          "importance": 1172806.1281666756
         },
         {
           "feature": "cart_sub_category",
-          "importance": 925255.0722961426
-        },
-        {
-          "feature": "prior_completed_sessions",
-          "importance": 749473.1370010376
+          "importance": 1084274.2727394104
         },
         {
           "feature": "cart_brand",
-          "importance": 744083.5574731827
+          "importance": 962961.0649029016
+        },
+        {
+          "feature": "prior_completed_sessions",
+          "importance": 791931.5743198395
         },
         {
           "feature": "days_since_last_session",
-          "importance": 699361.4172534943
-        },
-        {
-          "feature": "hour_of_day",
-          "importance": 617028.1344003677
+          "importance": 731613.7247422934
         },
         {
           "feature": "viewed_price_min",
-          "importance": 593986.245847702
+          "importance": 648421.6408449411
+        },
+        {
+          "feature": "hour_of_day",
+          "importance": 644374.895755887
         },
         {
           "feature": "views_of_carted_product",
-          "importance": 527726.2189540863
+          "importance": 531970.7477777004
         },
         {
           "feature": "elapsed_seconds_to_first_cart",
-          "importance": 477190.2494287491
+          "importance": 502741.0829759836
         },
         {
           "feature": "prior_converted_cart_sessions",
-          "importance": 245287.74999046326
+          "importance": 232403.94590568542
         },
         {
           "feature": "cart_to_mean_viewed_price_ratio",
-          "importance": 162385.93563842773
+          "importance": 177752.56738257408
         },
         {
           "feature": "cart_price",
-          "importance": 135699.8950328827
+          "importance": 168862.0497868061
         }
       ],
-      "best_iteration": 500
+      "best_iteration": 1553
     }
   },
   "lift_definition": "Top ceil(10% of rows) with proportional credit for cutoff ties",
   "process_rss_gib": {
-    "after_train_load": 0.749,
-    "after_val_load": 0.885,
-    "after_logistic_regression": 0.898,
-    "after_lightgbm": 0.197,
-    "peak": 5.956
+    "after_train_load": 1.248,
+    "after_val_load": 1.218,
+    "after_logistic_regression": 1.235,
+    "after_lightgbm": 1.225,
+    "peak": 6.286
   },
   "artifacts": {
     "baseline": {
-      "path": "models/phase_3-ce24bb45a069/baseline.json",
+      "path": "models/phase_3-ed194114c269/baseline.json",
       "bytes": 51
     },
     "logistic_regression": {
-      "path": "models/phase_3-ce24bb45a069/logistic_regression.joblib",
-      "bytes": 1402
+      "path": "models/phase_3-ed194114c269/logistic_regression.joblib",
+      "bytes": 1411
     },
     "lr_preprocessor": {
-      "path": "models/phase_3-ce24bb45a069/lr_preprocessor.joblib",
-      "bytes": 3119
+      "path": "models/phase_3-ed194114c269/lr_preprocessor.joblib",
+      "bytes": 3080
     },
     "lightgbm": {
-      "path": "models/phase_3-ce24bb45a069/lightgbm.txt",
-      "bytes": 1878222
+      "path": "models/phase_3-ed194114c269/lightgbm.txt",
+      "bytes": 5790342
     },
     "metadata": {
-      "path": "models/phase_3-ce24bb45a069/metadata.json",
-      "bytes": 7092
+      "path": "models/phase_3-ed194114c269/metadata.json",
+      "bytes": 7094
     }
   },
   "handoff_path": "outputs/handoffs/phase_3.json",
-  "runtime_seconds": 368.538
+  "runtime_seconds": 668.524
 }

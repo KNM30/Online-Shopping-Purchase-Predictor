@@ -299,7 +299,7 @@
       "min_child_samples": 20,
       "min_child_weight": 0.001,
       "min_split_gain": 0.0,
-      "n_estimators": 500,
+      "n_estimators": 5000,
       "n_jobs": 8,
       "num_leaves": 31,
       "objective": "binary",
@@ -315,7 +315,7 @@
       "force_col_wise": true,
       "verbosity": -1,
       "early_stopping_rounds": 30,
-      "best_iteration": 500
+      "best_iteration": 1553
     }
   }
 }
