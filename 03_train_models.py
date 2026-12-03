@@ -226,7 +226,7 @@ def train_lightgbm(train, y_train, val, y_val):
     model = lgb.LGBMClassifier(
         objective="binary", metric="average_precision", scale_pos_weight=1.0,
         n_jobs=THREADS, random_state=SEED, deterministic=True, force_col_wise=True,
-        n_estimators=500, learning_rate=0.05, num_leaves=31, verbosity=-1,
+        n_estimators=5000, learning_rate=0.05, num_leaves=31, verbosity=-1,
     )
     model.fit(
         train, y_train, eval_X=val, eval_y=y_val, eval_names=["val"],

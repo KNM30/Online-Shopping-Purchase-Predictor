@@ -45,7 +45,7 @@
       "start_utc": "2019-11-01",
       "end_exclusive_utc": "2020-03-01",
       "output_path": "data/features/train.parquet",
-      "output_bytes": 394243910
+      "output_bytes": 394580773
     },
     "val": {
       "rows": 1577138,
@@ -54,7 +54,7 @@
       "start_utc": "2020-03-01",
       "end_exclusive_utc": "2020-04-01",
       "output_path": "data/features/val.parquet",
-      "output_bytes": 93424701
+      "output_bytes": 93349032
     },
     "test": {
       "rows": 1745867,
@@ -63,7 +63,7 @@
       "start_utc": "2020-04-01",
       "end_exclusive_utc": "2020-05-01",
       "output_path": "data/features/test.parquet",
-      "output_bytes": 103720200
+      "output_bytes": 103711237
     }
   },
   "monthly_conversion_rates": {
@@ -198,39 +198,6 @@
       "days_since_last_purchase_missing": 0.0,
       "target": 0.0
     },
-    "overall": {
-      "user_session": 0.0,
-      "t_0": 0.0,
-      "views_before_cart": 0.0,
-      "views_of_carted_product": 0.0,
-      "unique_products_viewed": 0.0,
-      "unique_brands_viewed": 0.0,
-      "unique_categories_viewed": 0.0,
-      "elapsed_seconds_to_first_cart": 0.0,
-      "cart_price": 0.0008477463591049564,
-      "invalid_price_flag": 0.0,
-      "cart_main_category": 0.0,
-      "cart_sub_category": 0.0,
-      "cart_brand": 0.0,
-      "viewed_price_min": 0.02489244155365723,
-      "viewed_price_max": 0.02489244155365723,
-      "viewed_price_mean": 0.02489244155365723,
-      "viewed_price_std": 0.02489244155365723,
-      "cart_to_mean_viewed_price_ratio": 0.025367580814807653,
-      "hour_of_day": 0.0,
-      "day_of_week": 0.0,
-      "is_weekend": 0.0,
-      "has_history": 0.0,
-      "prior_completed_sessions": 0.0,
-      "prior_purchases": 0.0,
-      "prior_converted_cart_sessions": 0.0,
-      "prior_cart_conversion_rate": 0.3336905238209704,
-      "days_since_last_session": 0.10722697250011136,
-      "days_since_last_session_missing": 0.0,
-      "days_since_last_purchase": 0.5219049633191688,
-      "days_since_last_purchase_missing": 0.0,
-      "target": 0.0
-    },
     "val": {
       "user_session": 0.0,
       "t_0": 0.0,
@@ -263,6 +230,39 @@
       "days_since_last_purchase": 0.44963662025770734,
       "days_since_last_purchase_missing": 0.0,
       "target": 0.0
+    },
+    "overall": {
+      "user_session": 0.0,
+      "t_0": 0.0,
+      "views_before_cart": 0.0,
+      "views_of_carted_product": 0.0,
+      "unique_products_viewed": 0.0,
+      "unique_brands_viewed": 0.0,
+      "unique_categories_viewed": 0.0,
+      "elapsed_seconds_to_first_cart": 0.0,
+      "cart_price": 0.0008477463591049564,
+      "invalid_price_flag": 0.0,
+      "cart_main_category": 0.0,
+      "cart_sub_category": 0.0,
+      "cart_brand": 0.0,
+      "viewed_price_min": 0.02489244155365723,
+      "viewed_price_max": 0.02489244155365723,
+      "viewed_price_mean": 0.02489244155365723,
+      "viewed_price_std": 0.02489244155365723,
+      "cart_to_mean_viewed_price_ratio": 0.025367580814807653,
+      "hour_of_day": 0.0,
+      "day_of_week": 0.0,
+      "is_weekend": 0.0,
+      "has_history": 0.0,
+      "prior_completed_sessions": 0.0,
+      "prior_purchases": 0.0,
+      "prior_converted_cart_sessions": 0.0,
+      "prior_cart_conversion_rate": 0.3336905238209704,
+      "days_since_last_session": 0.10722697250011136,
+      "days_since_last_session_missing": 0.0,
+      "days_since_last_purchase": 0.5219049633191688,
+      "days_since_last_purchase_missing": 0.0,
+      "target": 0.0
     }
   },
   "sanity_checks": {
@@ -280,5 +280,5 @@
     "history": "Single-owner sessions ending strictly before the current session starts. Prior purchases count purchase events from those sessions. The historical cart conversion rate is the fraction of eligible prior cart sessions with a purchase in the same session at or after their first cart.",
     "features": "Distinct viewed categories use category_id. Price SD is population SD. Day of week is 0 for Sunday through 6 for Saturday."
   },
-  "runtime_seconds": 1441.011
+  "runtime_seconds": 1212.954
 }
