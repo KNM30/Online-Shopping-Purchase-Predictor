@@ -157,6 +157,10 @@ def format_dollars(amount):
     return f"{'-' if amount < 0 else ''}${abs(amount):,.0f}"
 
 
+def format_signed_dollars(amount):
+    return f"{'-' if amount < 0 else '+'}${abs(amount):,.0f}"
+
+
 def format_rough_dollars(amount):
     """Round projections built on illustrative assumptions so they don't read as forecasts."""
     sign, value = "-" if amount < 0 else "", abs(amount)
@@ -455,8 +459,10 @@ def simulator():
             st.info("\n\n".join(notes), title="Input adjustments applied before scoring", icon=":material/info:")
 
         st.metric(
-            "Purchase within 24 hours", f"{p_lgb:.1%}", f"{(p_lgb - baseline_rate) * 100:+.1f} pts vs. training base rate",
-            border=True, help="Estimate from the primary LightGBM model.",
+            "Purchase within 24 hours", f"{p_lgb:.1%}",
+            f"{(p_lgb - april_rate) * 100:+.1f} pts vs. April average ({april_rate:.1%})", border=True,
+            help=f"Estimate from the primary LightGBM model, compared with the share of all {april_rows:,} "
+                 "April holdout carts that converted.",
         )
         if p_lgb >= HIGH_SCORE_CUTOFF:
             band = "Higher purchase score"
@@ -492,7 +498,7 @@ def simulator():
         cards = st.columns(2)
         cards[0].metric(
             "Logistic regression", f"{p_lr:.1%}" if p_lr is not None else "n/a",
-            f"{(p_lr - baseline_rate) * 100:+.1f} pts vs. base rate" if p_lr is not None else "Model file not deployed",
+            f"{(p_lr - april_rate) * 100:+.1f} pts vs. April average" if p_lr is not None else "Model file not deployed",
             delta_color="normal" if p_lr is not None else "off", border=True, height="stretch",
         )
         cards[1].metric(
@@ -534,6 +540,9 @@ def simulator():
             f"Reference log-odds {base_value:+.2f} + feature contributions {shap_values.sum():+.2f} "
             f"= {base_value + shap_values.sum():+.2f} → {p_lgb:.1%}. Computed live with TreeExplainer on this exact row. "
             + LOG_ODDS_NOTE
+            + f" The reference ({1 / (1 + np.exp(-base_value)):.1%}) is the model's average log-odds over its "
+            f"Nov–Feb training carts, so it differs from the {baseline_rate:.1%} training conversion rate "
+            f"and April's {april_rate:.1%}."
         )
 
 
@@ -616,6 +625,10 @@ def threshold_lab():
                delta_color="off", border=True, height="stretch")
 
     st.subheader(f"April sample results at {threshold:.2f}")
+    st.caption(
+        f"Estimated on {summary['rows']:,} sampled April carts, so these differ slightly from the official "
+        "full-April figures on the Evidence tab."
+    )
     results = st.grid(4, min_column_width=150, gap="small")
     for key, label, inverse in (
         ("precision", "Precision", False), ("recall", "Recall", False),
@@ -713,7 +726,8 @@ def threshold_lab():
         m.metric("Blanket: everyone gets it", format_dollars(blanket), blanket_projection,
                  delta_color="off", delta_arrow="off", border=True, height="stretch")
         m.metric(f"Targeted below {threshold:.2f}", format_dollars(targeted_profit),
-                 f"{targeted_profit - blanket:+,.0f} vs. blanket per 1,000 carts", border=True, height="stretch")
+                 f"{format_signed_dollars(targeted_profit - blanket)} vs. blanket per 1,000 carts",
+                 border=True, height="stretch")
         m.metric("Best simulated option", best_option, f"{format_dollars(best_profit)} per 1,000 carts",
                  delta_color="off", delta_arrow="off", border=True, height="stretch")
 

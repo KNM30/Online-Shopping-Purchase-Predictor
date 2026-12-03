@@ -45,6 +45,12 @@ def test_all_tabs_render_without_errors():
     top3 = [c for c in at.tabs[0].get("plotly_chart") if id(c.proto) not in in_expanders]
     assert len(top3) == 1 and "Top 3 drivers" in top3[0].proto.alt
     assert any(c.value.startswith("**In plain terms:**") for c in at.tabs[1].markdown)
+    headline = next(m for m in at.metric if m.label == "Purchase within 24 hours")
+    assert headline.delta.endswith("pts vs. April average (50.9%)")
+    assert any("training carts, so it differs from the 53.3%" in c.value for c in at.tabs[0].caption)
+    assert any(c.value.startswith("Estimated on 50,000 sampled April carts") for c in at.tabs[1].caption)
+    targeted = next(m for m in at.metric if m.label.startswith("Targeted below"))
+    assert targeted.delta[:2] in ("+$", "-$")
     assert len(at.dataframe) == 1 and len(at.dataframe[0].value) == 3
     gallery = next(expander for expander in at.tabs[2].expander if expander.label == "Evaluation gallery")
     assert len(gallery.get("image")) == 5
