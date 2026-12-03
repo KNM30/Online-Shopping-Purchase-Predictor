@@ -116,6 +116,9 @@ def main():
         "seed": SEED,
         "sample_rows": len(sample),
         "source_rows": len(frame),
+        "source_rows_by_has_history": {
+            str(flag): int(count) for flag, count in frame["has_history"].value_counts().sort_index().items()
+        },
         "stratified_by": ["target", "has_history"],
         "sample_positive_rate": float(sample["target"].mean()),
         "medians_all": numeric_medians(features, metadata),

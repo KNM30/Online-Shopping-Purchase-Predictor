@@ -22,6 +22,7 @@ st.set_page_config(
 
 TEAL, CORAL, BLUE, AMBER, MUTED = "#14B8A6", "#FB7185", "#60A5FA", "#FBBF24", "#94A3B8"
 FROZEN_DEFAULT = 0.34
+HIGH_SCORE_CUTOFF = 0.75
 GRID = np.round(np.arange(0.05, 0.951, 0.01), 2)
 SEGMENTS = {
     "All April shoppers": None,
@@ -125,7 +126,7 @@ def segment_summary(segment):
         "auc": float(roc_auc_score(target, prob)),
         "ap": float(average_precision_score(target, prob)),
         "curve": curve,
-        "best_threshold": float(GRID[best]),
+        "sample_f1_threshold": float(GRID[best]),
         "hist": hist,
     }
 
@@ -141,6 +142,10 @@ def style(fig, height):
     return fig
 
 
+def format_dollars(amount):
+    return f"{'-' if amount < 0 else ''}${abs(amount):,.0f}"
+
+
 # ---------------------------------------------------------------- simulator state
 def base_inputs(defaults):
     med = defaults.get("medians_returning", {})
@@ -151,8 +156,7 @@ def base_inputs(defaults):
 
     return {
         "has_history": True,
-        "prior_cart_known": True,
-        "rate_pct": int(round(m("prior_cart_conversion_rate", 0.4) * 100)),
+        "prior_cart_sessions": 3,
         "prior_purchases": int(m("prior_purchases", 1)),
         "prior_completed_sessions": int(m("prior_completed_sessions", 10)),
         "prior_converted_cart_sessions": int(m("prior_converted_cart_sessions", 1)),
@@ -179,7 +183,7 @@ def base_inputs(defaults):
 
 PERSONAS = {
     "Loyal repeat buyer": dict(
-        has_history=True, prior_cart_known=True, rate_pct=85, prior_purchases=6, prior_completed_sessions=9,
+        has_history=True, prior_cart_sessions=6, prior_purchases=6, prior_completed_sessions=9,
         prior_converted_cart_sessions=5, days_since_last_purchase=3.0, days_since_last_session=1.0, elapsed=45,
         cart_brand="apple", cart_sub_category="smartphone", cart_main_category="electronics", cart_price=780.0,
         views_of_carted_product=2, views_before_cart=3, unique_products_viewed=2, unique_brands_viewed=1,
@@ -193,7 +197,7 @@ PERSONAS = {
         viewed_price_max=250.0, viewed_price_mean=227.0, viewed_price_std=33.0, day_of_week=3, hour_of_day=19,
     ),
     "Hesitant window shopper": dict(
-        has_history=True, prior_cart_known=True, rate_pct=0, prior_purchases=0, prior_completed_sessions=12,
+        has_history=True, prior_cart_sessions=4, prior_purchases=0, prior_completed_sessions=12,
         prior_converted_cart_sessions=0, days_since_last_purchase=30.0, days_since_last_session=2.0, elapsed=900,
         cart_brand="lenovo", cart_sub_category="notebook", cart_main_category="computers", cart_price=550.0,
         views_of_carted_product=3, views_before_cart=25, unique_products_viewed=15, unique_brands_viewed=6,
@@ -201,7 +205,7 @@ PERSONAS = {
         viewed_price_std=190.0, day_of_week=4, hour_of_day=22,
     ),
     "High-value impulse cart": dict(
-        has_history=True, prior_cart_known=True, rate_pct=50, prior_purchases=2, prior_completed_sessions=4,
+        has_history=True, prior_cart_sessions=4, prior_purchases=2, prior_completed_sessions=4,
         prior_converted_cart_sessions=2, days_since_last_purchase=20.0, days_since_last_session=5.0, elapsed=15,
         cart_brand="lg", cart_sub_category="video", cart_main_category="electronics", cart_price=850.0,
         views_of_carted_product=1, views_before_cart=1, unique_products_viewed=1, unique_brands_viewed=1,
@@ -275,10 +279,14 @@ frozen = metadata.get("thresholds", {}).get("lightgbm", FROZEN_DEFAULT)
 p4 = handoffs[4].get("models", {})
 lgb4, base4 = p4.get("lightgbm", {}), p4.get("baseline", {})
 april_rate = handoffs[4].get("test_split", {}).get("positive_class_rate", 0.5093)
+april_rows = handoffs[4].get("test_split", {}).get("rows", 1_745_867)
 march_rate = handoffs[2].get("monthly_conversion_rates", {}).get("2020-03", {}).get("positive_class_rate", 0.6100)
 
-st.title("Real-time cart-to-purchase conversion predictor")
-st.caption("411.7M raw clickstream events · 9.97M cart sessions · leak-free t₀ evaluation · REES46, Oct 2019 – Apr 2020")
+st.title("Cart-to-purchase conversion predictor")
+st.caption(
+    "At the first cart (t₀), estimate whether the same shopper makes any purchase within 24 hours, "
+    "including in a later session. REES46 clickstream, Oct 2019 – Apr 2020."
+)
 
 raw_rows = handoffs[1].get("totals", {}).get("raw_rows")
 cart_rows = handoffs[2].get("sanity_checks", {}).get("rows")
@@ -336,13 +344,12 @@ def simulator():
     controls, results = st.columns([5, 6], gap="large")
     with controls:
         has_history = st.toggle("Returning shopper (has completed earlier sessions)", key="sim_has_history")
-        cart_known = st.session_state["sim_prior_cart_known"]
         with st.container(border=True):
-            st.markdown(":material/history: **Shopper history** (sessions that ended before this one)")
-            st.slider(
-                "Prior cart conversion rate (%)", 0, 100, step=5, key="sim_rate_pct",
-                disabled=not (has_history and cart_known),
-                help="Share of this shopper's earlier cart sessions that ended in a purchase.",
+            st.markdown(":material/history: **Shopper history** (sessions that ended before this session began)")
+            st.number_input(
+                "Prior cart sessions", 0, 2000, step=1, key="sim_prior_cart_sessions", disabled=not has_history,
+                help="Enter zero if the shopper had no eligible earlier cart sessions. "
+                     "The conversion rate uses the prior converted cart count in Advanced session context.",
             )
             c1, c2, c3 = st.columns(3)
             c1.number_input("Prior purchases", 0, 500, step=1, key="sim_prior_purchases", disabled=not has_history)
@@ -360,7 +367,10 @@ def simulator():
                 on_change=sync_main_category, args=(category_map,),
             )
             c1, c2 = st.columns(2)
-            c1.number_input("Cart price ($)", 1.0, 5000.0, step=10.0, key="sim_cart_price")
+            c1.number_input(
+                "Cart price ($)", 0.0, 5000.0, step=10.0, key="sim_cart_price",
+                help="Enter zero to simulate an invalid price. The model receives a missing price and an invalid-price flag.",
+            )
             c2.number_input("Views of carted product", 0, 100, step=1, key="sim_views_of_carted_product")
             st.slider("Seconds from session start to first cart", 0, 1800, step=5, key="sim_elapsed")
             st.segmented_control(
@@ -370,13 +380,10 @@ def simulator():
             st.slider("Hour of day (UTC)", 0, 23, key="sim_hour_of_day")
 
         with st.expander("Advanced session context", icon=":material/settings:"):
-            st.toggle(
-                "Shopper had earlier cart sessions", key="sim_prior_cart_known", disabled=not has_history,
-                help="When off, prior cart conversion is missing, as for 23% of April's returning shoppers.",
-            )
             c1, c2 = st.columns(2)
             c1.number_input("Prior converted cart sessions", 0, 2000, step=1,
-                            key="sim_prior_converted_cart_sessions", disabled=not has_history)
+                            key="sim_prior_converted_cart_sessions", disabled=not has_history,
+                            help="Eligible earlier cart sessions with a purchase in the same session at or after first cart.")
             c2.number_input("Days since last session", 0.0, 200.0, step=0.5,
                             key="sim_days_since_last_session", disabled=not has_history)
             c1, c2 = st.columns(2)
@@ -393,15 +400,14 @@ def simulator():
             c1, c2 = st.columns(2)
             c1.number_input("Mean viewed price ($)", 0.0, 10000.0, step=10.0, key="sim_viewed_price_mean")
             c2.number_input("Viewed price SD ($)", 0.0, 5000.0, step=5.0, key="sim_viewed_price_std")
-            st.caption("Defaults are April medians from the 50,000-cart sample. Inconsistent combinations are corrected before scoring.")
+            st.caption("Presets are illustrative. The score uses a consistent set of browsing and history counts.")
 
     s = {key[4:]: value for key, value in st.session_state.items() if str(key).startswith("sim_")}
     raw = {
         "has_history": s["has_history"],
-        "prior_cart_conversion_rate": s["rate_pct"] / 100 if s["prior_cart_known"] else None,
         "elapsed_seconds_to_first_cart": s["elapsed"],
         **{k: s[k] for k in (
-            "prior_purchases", "prior_completed_sessions", "prior_converted_cart_sessions",
+            "prior_purchases", "prior_completed_sessions", "prior_cart_sessions", "prior_converted_cart_sessions",
             "days_since_last_purchase", "days_since_last_session", "cart_brand", "cart_sub_category",
             "cart_main_category", "cart_price", "views_of_carted_product", "views_before_cart",
             "unique_products_viewed", "unique_brands_viewed", "unique_categories_viewed", "viewed_price_min",
@@ -409,11 +415,14 @@ def simulator():
         )},
     }
     row, notes = core.build_feature_row(raw, metadata)
-    p_lgb = float(core.score_lightgbm(booster, row, metadata)[0])
-    p_lr = float(core.score_logistic(lr[0], lr[1], row)[0]) if lr else None
-    shap_values, base_value = explain_row(explainer, row)
 
     with results:
+        if notes:
+            st.info("\n\n".join(notes), title="Input adjustments applied before scoring", icon=":material/info:")
+
+        p_lgb = float(core.score_lightgbm(booster, row, metadata)[0])
+        p_lr = float(core.score_logistic(lr[0], lr[1], row)[0]) if lr else None
+        shap_values, base_value = explain_row(explainer, row)
         cards = st.columns(3)
         cards[0].metric(
             "LightGBM (primary)", f"{p_lgb:.1%}", f"{(p_lgb - baseline_rate) * 100:+.1f} pts vs. base rate",
@@ -430,7 +439,7 @@ def simulator():
         )
 
         fig = go.Figure()
-        for x0, x1, color in ((0, frozen, CORAL), (frozen, 0.75, AMBER), (0.75, 1, TEAL)):
+        for x0, x1, color in ((0, frozen, CORAL), (frozen, HIGH_SCORE_CUTOFF, AMBER), (HIGH_SCORE_CUTOFF, 1, TEAL)):
             fig.add_vrect(x0=x0, x1=x1, fillcolor=color, opacity=0.10, line_width=0, layer="below")
         names = ["LightGBM"] + (["Logistic regression"] if p_lr is not None else [])
         probs = [p_lgb] + ([p_lr] if p_lr is not None else [])
@@ -442,7 +451,7 @@ def simulator():
         fig.add_vline(x=frozen, line_dash="dash", line_color=AMBER,
                       annotation_text=f"Frozen threshold {frozen:.2f}", annotation_position="top")
         fig.add_vline(x=0.5, line_dash="dot", line_color=MUTED,
-                      annotation_text="Neutral 0.50", annotation_position="bottom")
+                      annotation_text="Reference 0.50", annotation_position="bottom")
         fig.update_xaxes(range=[0, 1], tickformat=".0%", title=None)
         fig.update_yaxes(autorange="reversed", title=None)
         fig.update_layout(showlegend=False)
@@ -451,22 +460,19 @@ def simulator():
             alt=f"LightGBM purchase probability {p_lgb:.0%} against the {frozen:.2f} frozen threshold",
         )
 
-        action = core.merchandising_action(p_lgb, frozen)
-        if action == "protect":
-            st.success(
-                "Likely to buy within 24 hours without help. Skip the discount and protect the margin.",
-                title="High purchase intent — do not discount", icon=":material/verified:",
-            )
-        elif action == "remind":
-            st.warning(
-                f"Between the {frozen:.2f} frozen threshold and 75%. A timely checkout reminder is the cheapest nudge.",
-                title="Persuadable shopper — send a timely checkout reminder", icon=":material/notifications_active:",
-            )
+        if p_lgb >= HIGH_SCORE_CUTOFF:
+            band = "Higher purchase score"
+            band_range = f"At or above {HIGH_SCORE_CUTOFF:.0%}."
+        elif p_lgb >= frozen:
+            band = "Middle purchase score"
+            band_range = f"At or above the frozen {frozen:.0%} cutoff and below {HIGH_SCORE_CUTOFF:.0%}."
         else:
-            st.error(
-                f"Below the {frozen:.2f} frozen threshold. A targeted incentive is most likely to change the outcome.",
-                title="High abandonment risk — trigger a targeted incentive", icon=":material/local_offer:",
-            )
+            band = "Lower purchase score"
+            band_range = f"Below the frozen {frozen:.0%} cutoff."
+        st.info(
+            f"{band_range} Score bands are illustrative. Measuring reminder or discount effects would require an experiment.",
+            title=band, icon=":material/insights:",
+        )
 
         order = np.argsort(-np.abs(shap_values))[:10][::-1]
         feats = [metadata["feature_order"][i] for i in order]
@@ -489,11 +495,9 @@ def simulator():
             alt=f"SHAP drivers: {top_up or 'nothing'} raises purchase odds most; {top_down or 'nothing'} lowers them most",
         )
         st.caption(
-            f"Log-odds: average cart {base_value:+.2f} + feature contributions {shap_values.sum():+.2f} "
+            f"Reference log-odds {base_value:+.2f} + feature contributions {shap_values.sum():+.2f} "
             f"= {base_value + shap_values.sum():+.2f} → {p_lgb:.1%}. Computed live with TreeExplainer on this exact row."
         )
-        for note in notes:
-            st.caption(f":material/info: {note}")
 
 
 with sim_tab:
@@ -505,8 +509,8 @@ def set_threshold(value):
     st.session_state["lab_threshold"] = value
 
 
-def set_recalibrated():
-    st.session_state["lab_threshold"] = segment_summary(st.session_state["lab_segment"])["best_threshold"]
+def set_sample_f1_threshold():
+    st.session_state["lab_threshold"] = segment_summary(st.session_state["lab_segment"])["sample_f1_threshold"]
 
 
 @st.fragment
@@ -522,21 +526,24 @@ def threshold_lab():
     st.session_state.setdefault("lab_segment", "All April shoppers")
 
     st.markdown(
-        f"Thresholds were tuned on **March (conversion {march_rate:.1%})** and frozen. **April converted at only "
-        f"{april_rate:.1%}**, so the March-optimal cutoff now labels most abandoners as buyers. Explore the trade-off "
-        "on a stratified 50,000-cart April sample scored by the frozen LightGBM model."
+        f"LightGBM's **{frozen:.2f}** cutoff was selected in March and frozen for the April holdout. "
+        f"Conversion fell from **{march_rate:.1%}** to **{april_rate:.1%}**. At the frozen cutoff, most April "
+        "abandoners scored as buyers. The lab explores a stratified 50,000-cart April sample. "
+        "It selects the best F1 cutoff for each segment on the same sample it uses to display performance."
     )
     segment = st.segmented_control("Traffic segment", list(SEGMENTS), key="lab_segment", required=True)
     summary = segment_summary(segment)
+    sample_f1_threshold = summary["sample_f1_threshold"]
 
     with st.container(horizontal=True, vertical_alignment="bottom"):
         st.slider("Decision threshold (predict buyer if probability ≥ threshold)", 0.05, 0.95,
                   step=0.01, key="lab_threshold", width=520)
         st.button(f"Frozen March-optimal ({frozen:.2f})", icon=":material/ac_unit:",
-                  on_click=set_threshold, args=(frozen,))
-        st.button("Default (0.50)", icon=":material/balance:", on_click=set_threshold, args=(0.5,))
-        st.button(f"April-recalibrated optimal F1 ({summary['best_threshold']:.2f})", icon=":material/auto_fix_high:",
-                  on_click=set_recalibrated, type="primary")
+                  key="lab_use_frozen", on_click=set_threshold, args=(frozen,))
+        st.button("Default (0.50)", icon=":material/balance:",
+                  key="lab_use_default", on_click=set_threshold, args=(0.5,))
+        st.button(f"Best F1 on this April sample ({sample_f1_threshold:.2f})", icon=":material/auto_fix_high:",
+                  key="lab_use_sample_f1", on_click=set_sample_f1_threshold, type="primary")
     threshold = st.session_state["lab_threshold"]
 
     target, prob = summary["target"], summary["prob"]
@@ -550,11 +557,11 @@ def threshold_lab():
     seg[1].metric("Segment ROC-AUC", f"{summary['auc']:.3f}", f"{summary['auc'] - 0.5:+.3f} vs. random", border=True)
     seg[2].metric("Segment avg. precision", f"{summary['ap']:.3f}",
                   f"{summary['ap'] - summary['conversion']:+.3f} vs. base rate", border=True)
-    seg[3].metric("April-optimal F1 threshold", f"{summary['best_threshold']:.2f}",
-                  f"{summary['best_threshold'] - frozen:+.2f} vs. frozen {frozen:.2f}",
+    seg[3].metric("Best F1 cutoff on this sample", f"{sample_f1_threshold:.2f}",
+                  f"{sample_f1_threshold - frozen:+.2f} vs. frozen {frozen:.2f}",
                   delta_color="off", border=True)
 
-    st.subheader(f"At threshold {threshold:.2f}")
+    st.subheader(f"April sample results at {threshold:.2f}")
     cols = st.columns(4)
     for col, (key, label, inverse) in zip(cols, (
         ("precision", "Precision", False), ("recall", "Recall", False),
@@ -604,11 +611,16 @@ def threshold_lab():
         )
 
     with st.container(border=True):
-        st.subheader("Business ROI: targeted vs. blanket intervention")
+        st.subheader("Illustrative intervention profit")
+        st.caption(
+            "Every contacted cart incurs the intervention cost. Among contacted carts that would otherwise be "
+            "followed by no purchase, the assumed recovery rate determines how many earn the order profit. "
+            "Targeting contacts carts scored below the selected cutoff."
+        )
         c1, c2, c3 = st.columns(3)
         profit = c1.slider("Average order profit ($)", 5, 200, 35, step=5, key="roi_profit")
         cost = c2.slider("Coupon / reminder cost per cart ($)", 0.0, 20.0, 2.5, step=0.5, key="roi_cost")
-        lift_pct = c3.slider("Recovery lift on saved abandoners (%)", 1, 50, 12, key="roi_lift")
+        lift_pct = c3.slider("Assumed recovery rate among contacted abandoners (%)", 1, 50, 12, key="roi_lift")
         lift_rate = lift_pct / 100
 
         curve = summary["curve"]
@@ -617,16 +629,30 @@ def threshold_lab():
         targeted = (curve["tn"] * lift_rate * profit - (curve["tn"] + curve["fn"]) * cost) * per
         abandoners = int((target == 0).sum())
         blanket = (abandoners * lift_rate * profit - n * cost) * per
-        idx = int(np.argmin(np.abs(GRID - threshold)))
-        best = int(targeted.idxmax())
-        scale = 1_745_867 / 1000
+        targeted_profit = (counts["tn"] * lift_rate * profit - (counts["tn"] + counts["fn"]) * cost) * per
+        best_idx = int(targeted.idxmax())
+        best_profit, best_option = max(
+            ((0.0, "No intervention"),
+             (targeted.iat[best_idx], f"Target below {GRID[best_idx]:.2f}"),
+             (blanket, "Blanket intervention")),
+            key=lambda option: option[0],
+        )
+        history_flag = SEGMENTS[segment]
+        population_rows = (
+            april_rows if history_flag is None else defaults.get("source_rows_by_has_history", {}).get(str(history_flag))
+        )
+        blanket_projection = None
+        if population_rows is not None:
+            scaled_profit = format_dollars(blanket * population_rows / 1000)
+            blanket_projection = f"≈ {scaled_profit} across {population_rows:,} April carts in this segment"
 
+        st.caption("Net profit per 1,000 carts in the selected segment, compared with $0 for no intervention.")
         m = st.columns(3)
-        m[0].metric("Blanket: everyone gets it", f"${blanket:,.0f}", f"≈ ${blanket * scale:,.0f} across April's 1.75M carts",
+        m[0].metric("Blanket: everyone gets it", format_dollars(blanket), blanket_projection,
                     delta_color="off", delta_arrow="off", border=True)
-        m[1].metric(f"Targeted below {threshold:.2f}", f"${targeted.iat[idx]:,.0f}",
-                    f"{targeted.iat[idx] - blanket:+,.0f} vs. blanket per 1,000 carts", border=True)
-        m[2].metric("Best targeting threshold", f"{GRID[best]:.2f}", f"${targeted.iat[best]:,.0f} per 1,000 carts",
+        m[1].metric(f"Targeted below {threshold:.2f}", format_dollars(targeted_profit),
+                    f"{targeted_profit - blanket:+,.0f} vs. blanket per 1,000 carts", border=True)
+        m[2].metric("Best simulated option", best_option, f"{format_dollars(best_profit)} per 1,000 carts",
                     delta_color="off", delta_arrow="off", border=True)
 
         roi = go.Figure()
@@ -634,18 +660,14 @@ def threshold_lab():
                         hovertemplate="Threshold %{x:.2f}: $%{y:,.0f} per 1,000 carts<extra></extra>")
         roi.add_hline(y=blanket, line_dash="dash", line_color=CORAL, annotation_text="Blanket",
                       annotation_position="bottom left")
-        roi.add_hline(y=0, line_color=MUTED, line_width=1)
+        roi.add_hline(y=0, line_color=MUTED, line_width=1, annotation_text="No intervention", annotation_position="top right")
         roi.add_vline(x=threshold, line_color="#F1F5F9", line_width=1)
         roi.update_xaxes(title="Targeting threshold", range=[0.05, 0.95])
         roi.update_yaxes(title="Net profit per 1,000 carts ($)")
         st.plotly_chart(
             style(roi, 300), key="lab_roi", config={"displayModeBar": False},
-            alt=f"Targeted net profit peaks at threshold {GRID[best]:.2f} versus ${blanket:,.0f} for blanket per 1,000 carts",
-        )
-        st.caption(
-            "Illustrative, not causal: each targeted cart costs the intervention fee; a share of targeted true "
-            "abandoners equal to the recovery lift converts and earns the order profit; buyers who would have "
-            "bought anyway gain nothing. Targeting means intervening on carts scored below the threshold."
+            alt=f"Best simulated option is {best_option.lower()} at {format_dollars(best_profit)} per 1,000 carts. "
+                f"Blanket intervention yields {format_dollars(blanket)} and no intervention yields $0.",
         )
 
 
@@ -676,8 +698,8 @@ with audit_tab:
         if p1:
             st.markdown(
                 f"- {p1['totals']['exact_duplicate_rows']:,} exact duplicates removed\n"
-                f"- {audit.get('other_session_purchase_rate', 0):.1%} of abandoned carts were bought in *another* "
-                "session within 24 h → user-level 24 h target\n"
+                f"- {audit.get('other_session_purchase_rate', 0):.1%} of observed same-session abandonments were "
+                "followed by a purchase by the same shopper in another session within 24 h\n"
                 + (f"- October cart-to-view rate {oct_rate:.1%} vs. {nov_rate:.1%} in November → "
                    "October used only as a history warm-up" if oct_rate and nov_rate else "")
             )
@@ -688,9 +710,10 @@ with audit_tab:
         st.metric("Cart sessions modeled", f"{p2.get('sanity_checks', {}).get('rows', 9967604) / 1e6:.2f}M")
         if p2:
             st.markdown(
-                "- 28 features frozen at the first cart (t₀); history only from sessions that ended earlier\n"
+                "- 28 features available at the first cart (t₀), with history from sessions that ended before "
+                "the current session began\n"
                 f"- 24 h buffer at every split boundary ({sum(buffers.values()):,} carts held out)\n"
-                f"- {sum(checks.values())} violations across {len(checks)} zero-leakage assertions"
+                f"- {sum(checks.values())} violations across {len(checks)} data sanity checks"
             )
         else:
             st.caption("phase_2.json is not deployed with this copy of the app.")
@@ -711,7 +734,7 @@ with audit_tab:
         st.markdown(":material/verified: **Phase 4 · April holdout**")
         st.metric("April average precision", f"{ap:.3f}" if ap else "—")
         st.markdown(
-            f"- {handoffs[4].get('test_split', {}).get('rows', 1745867):,} carts never used for training or tuning\n"
+            f"- {april_rows:,} holdout carts evaluated with models and cutoffs frozen before April\n"
             f"- Conversion fell to {april_rate:.1%} from March's {march_rate:.1%}\n"
             f"- Peak RAM {handoffs[4].get('peak_rss_gib', 0.815):.2f} GiB"
         )
@@ -744,9 +767,14 @@ with audit_tab:
         },
         alt="LightGBM leads every April ranking metric; all models lose AP from March to April",
     )
+    march_auc = val_models.get("lightgbm", {}).get("validation", {}).get("roc_auc")
+    ranking_change = (
+        f" LightGBM ROC-AUC moved from {march_auc:.3f} in March to {auc:.3f} in April."
+        if march_auc is not None and auc is not None else ""
+    )
     st.caption(
-        "Precision, recall and F1 use each model's frozen March-optimal threshold on all 1,745,867 April carts. "
-        "March validation AP is shown for comparison; the drop reflects April's lower conversion rate."
+        f"Precision, recall and F1 use each model's frozen cutoff on all {april_rows:,} April carts. "
+        f"March validation AP is shown for comparison.{ranking_change}"
     )
 
     st.subheader("Evaluation gallery")
@@ -761,15 +789,15 @@ with audit_tab:
          "LightGBM precision-recall curve sits above logistic regression and the base rate"),
         ("03_confusion_matrix.png",
          "At the frozen 0.34 threshold LightGBM catches 87.8% of buyers but flags 69.7% of abandoners as buyers: "
-         "the cost of a March-tuned cutoff in April.",
+         "the observed trade-off on the full April holdout.",
          "Frozen threshold catches most buyers but misclassifies most abandoners"),
         ("04_monthly_conversion_drift.png",
          "Monthly conversion swung from 46.1% to 61.0%; the test month (50.9%) sits 10 points below validation.",
          "Conversion peaked in March validation and fell ten points in April"),
         ("05_shap_summary.png",
-         "Shopper history dominates: prior cart conversion, prior purchases and prior sessions are the top drivers, "
-         "while long times to first cart lower purchase odds.",
-         "History features drive LightGBM predictions most"),
+         "Prior cart conversion, prior purchases and prior sessions have the highest mean absolute SHAP values. "
+         "Longer times to first cart tend to contribute to lower model scores.",
+         "Shopper history features have the largest average contributions to LightGBM scores"),
     ]
     with st.grid(2, gap="medium"):
         for file, caption, alt in figures:

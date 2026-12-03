@@ -89,15 +89,6 @@ def score_logistic(model, preprocessor, frame):
     return model.predict_proba(lr_matrix(frame, preprocessor))[:, 1]
 
 
-def merchandising_action(probability, threshold):
-    """Map a LightGBM purchase probability to the gala's three merchandising actions."""
-    if probability >= 0.75:
-        return "protect"
-    if probability >= threshold:
-        return "remind"
-    return "incentive"
-
-
 def _clip(value, low, high):
     return min(max(value, low), high)
 
@@ -115,9 +106,12 @@ def build_feature_row(raw, metadata):
     r["hour_of_day"] = int(r["hour_of_day"])
     r["is_weekend"] = int(r["day_of_week"] in (0, 6))
 
-    # Cart item. Prices are always valid in the simulator.
-    r["cart_price"] = max(float(r["cart_price"]), 0.01)
-    r["invalid_price_flag"] = 0
+    # As in Phase 1, a nonpositive cart price is missing and flagged as invalid.
+    price = float(r["cart_price"])
+    r["invalid_price_flag"] = int(price <= 0)
+    r["cart_price"] = price if price > 0 and math.isfinite(price) else np.nan
+    if r["invalid_price_flag"]:
+        notes.append("Nonpositive cart price scored as missing with the invalid-price flag set.")
     r["elapsed_seconds_to_first_cart"] = max(float(r["elapsed_seconds_to_first_cart"]), 0.0)
 
     # Pre-cart browsing.
@@ -128,26 +122,34 @@ def build_feature_row(raw, metadata):
         views = carted_views
     r["views_of_carted_product"], r["views_before_cart"] = carted_views, views
     if views == 0:
+        if any(r[name] for name in ("unique_products_viewed", "unique_brands_viewed", "unique_categories_viewed")):
+            notes.append("Unique products, brands and categories set to zero because there were no views.")
         for name in ("unique_products_viewed", "unique_brands_viewed", "unique_categories_viewed"):
             r[name] = 0
         for name in ("viewed_price_min", "viewed_price_max", "viewed_price_mean", "viewed_price_std"):
             r[name] = np.nan
         r["cart_to_mean_viewed_price_ratio"] = np.nan
     else:
-        products = _clip(int(r["unique_products_viewed"]), 1, views)
+        min_products = 2 if 0 < carted_views < views else 1
+        max_products = views - carted_views + int(carted_views > 0)
+        products = _clip(int(r["unique_products_viewed"]), min_products, max_products)
         if products != int(r["unique_products_viewed"]):
-            notes.append(f"Unique products viewed set to {products} (between 1 and views before cart).")
+            notes.append(f"Unique products viewed set to {products} to fit the carted and non-carted views.")
         r["unique_products_viewed"] = products
-        r["unique_brands_viewed"] = _clip(int(r["unique_brands_viewed"]), 1, products)
-        r["unique_categories_viewed"] = _clip(int(r["unique_categories_viewed"]), 1, products)
+        for name, label in (("unique_brands_viewed", "brands"), ("unique_categories_viewed", "categories")):
+            count = _clip(int(r[name]), 1, products)
+            if count != r[name]:
+                notes.append(f"Unique {label} viewed set to {count} to fit the number of products viewed.")
+            r[name] = count
 
         low, high = sorted((float(r["viewed_price_min"]), float(r["viewed_price_max"])))
         mean = float(r["viewed_price_mean"])
+        known_carted_price = carted_views > 0 and math.isfinite(r["cart_price"])
         if products == 1:
             # Only one product viewed: every viewed price is that product's price.
-            mean = r["cart_price"] if carted_views else mean
+            mean = r["cart_price"] if known_carted_price else mean
             low = high = mean
-        elif carted_views:
+        elif known_carted_price:
             # The carted product was viewed, so its price lies within the viewed range.
             low, high = min(low, r["cart_price"]), max(high, r["cart_price"])
         mean = _clip(mean, low, high)
@@ -173,23 +175,15 @@ def build_feature_row(raw, metadata):
         r["has_history"] = 1
         sessions = max(int(r["prior_completed_sessions"]), 1)
         purchases = max(int(r["prior_purchases"]), 0)
-        converted = _clip(int(r["prior_converted_cart_sessions"]), 0, min(sessions, purchases))
-        rate = r["prior_cart_conversion_rate"]
-        if rate is None or (isinstance(rate, float) and math.isnan(rate)):
-            rate, converted = np.nan, 0  # Returning shopper with no earlier cart session.
-        else:
-            rate = _clip(float(rate), 0.0, 1.0)
-            if purchases == 0 and rate > 0:
-                notes.append("Prior cart conversion set to 0%: no prior purchases means no converted carts.")
-                rate = 0.0
-            if rate == 0:
-                converted = 0
-            elif converted == 0:
-                converted = 1
+        cart_sessions = _clip(int(r["prior_cart_sessions"]), 0, sessions)
+        if cart_sessions != int(r["prior_cart_sessions"]):
+            notes.append(f"Prior cart sessions set to {cart_sessions} to fit the number of prior sessions.")
+        converted = _clip(int(r["prior_converted_cart_sessions"]), 0, min(cart_sessions, purchases))
         if converted != int(r["prior_converted_cart_sessions"]):
-            notes.append(f"Prior converted cart sessions set to {converted} to stay consistent.")
+            notes.append(f"Prior converted cart sessions set to {converted} to fit the prior carts and purchases.")
         r["prior_completed_sessions"], r["prior_purchases"] = sessions, purchases
-        r["prior_converted_cart_sessions"], r["prior_cart_conversion_rate"] = converted, rate
+        r["prior_converted_cart_sessions"] = converted
+        r["prior_cart_conversion_rate"] = converted / cart_sessions if cart_sessions else np.nan
 
         last_session = max(float(r["days_since_last_session"]), 0.0)
         if purchases == 0:

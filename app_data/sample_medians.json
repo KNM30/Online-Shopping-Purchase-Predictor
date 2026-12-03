@@ -3,6 +3,10 @@
   "seed": 42,
   "sample_rows": 50000,
   "source_rows": 1745867,
+  "source_rows_by_has_history": {
+    "0": 232515,
+    "1": 1513352
+  },
   "stratified_by": [
     "target",
     "has_history"

@@ -4,7 +4,6 @@ import math
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -49,22 +48,77 @@ def test_personas_drive_live_shap_inference():
     for name in ("Loyal repeat buyer", "First-time cold-start visitor",
                  "Hesitant window shopper", "High-value impulse cart"):
         at.button(key=f"persona_{name}").click().run()
-        assert not at.exception, at.exception
+        assert not at.exception and not at.warning and not at.error
+        assert len(at.tabs[0].info) == 1  # The score band, with no preset input adjustments.
         scores[name] = float(metric_values(at)["LightGBM (primary)"].rstrip("%")) / 100
+        assert at.toggle(key="sim_has_history").value == (name != "First-time cold-start visitor")
     assert scores["Loyal repeat buyer"] > scores["Hesitant window shopper"]
     assert all(0 < s < 1 for s in scores.values())
+
+    initial = metric_values(at)["LightGBM (primary)"]
+    at.toggle(key="sim_has_history").set_value(False).run()
+    assert not at.exception
+    assert metric_values(at)["LightGBM (primary)"] != initial
+    at.toggle(key="sim_has_history").set_value(True).run()
+    assert not at.exception
+    assert metric_values(at)["LightGBM (primary)"] == initial
 
 
 def test_threshold_presets_and_segments():
     at = new_app()
-    at.segmented_control(key="lab_segment").set_value("Cold-start visitors").run()
+    for segment, best in (("All April shoppers", 0.29), ("Returning shoppers", 0.32), ("Cold-start visitors", 0.29)):
+        at.segmented_control(key="lab_segment").set_value(segment).run()
+        for threshold in (0.05, 0.34, 0.50, 0.95):
+            at.slider(key="lab_threshold").set_value(threshold).run()
+            assert not at.exception, at.exception
+            assert at.slider(key="lab_threshold").value == threshold
+        for key, threshold in (("lab_use_frozen", 0.34), ("lab_use_default", 0.50), ("lab_use_sample_f1", best)):
+            at.button(key=key).click().run()
+            assert not at.exception, at.exception
+            assert at.slider(key="lab_threshold").value == threshold
+        assert at.button(key="lab_use_sample_f1").label.startswith("Best F1 on this April sample")
+        assert metric_values(at)["Best F1 cutoff on this sample"] == f"{best:.2f}"
+
+
+def test_roi_projection_uses_the_selected_april_population():
+    at = new_app()
+    for segment, population, total in (
+        ("All April shoppers", "1,745,867", "-$766,394"),
+        ("Returning shoppers", "1,513,352", "-$751,480"),
+        ("Cold-start visitors", "232,515", "-$14,913"),
+    ):
+        at.segmented_control(key="lab_segment").set_value(segment).run()
+        assert not at.exception, at.exception
+        blanket = next(m for m in at.metric if m.label == "Blanket: everyone gets it")
+        assert total in blanket.delta and population in blanket.delta
+
+    assert metric_values(at)["Targeted below 0.34"] == "$118"
+    at.slider(key="roi_profit").set_value(5)
+    at.slider(key="roi_cost").set_value(20.0)
+    at.slider(key="roi_lift").set_value(1).run()
     assert not at.exception, at.exception
-    at.slider(key="lab_threshold").set_value(0.5).run()
-    assert at.slider(key="lab_threshold").value == 0.5
-    recalibrated = next(b for b in at.button if b.label.startswith("April-recalibrated"))
-    recalibrated.click().run()
+    best = next(m for m in at.metric if m.label == "Best simulated option")
+    assert best.value == "No intervention" and best.delta == "$0 per 1,000 carts"
+
+
+def test_simulator_shows_corrections_and_scores_invalid_prices():
+    at = new_app()
+    at.number_input(key="sim_prior_completed_sessions").set_value(2)
+    at.number_input(key="sim_prior_cart_sessions").set_value(4)
+    at.number_input(key="sim_prior_converted_cart_sessions").set_value(5)
+    at.number_input(key="sim_views_of_carted_product").set_value(4)
+    at.number_input(key="sim_unique_products_viewed").set_value(3)
+    at.number_input(key="sim_cart_price").set_value(0.0).run()
     assert not at.exception, at.exception
-    assert 0.05 <= at.slider(key="lab_threshold").value <= 0.95
+    assert at.number_input(key="sim_cart_price").value == 0.0
+    notes = at.tabs[0].info[0].value
+    assert "Prior cart sessions set to 2" in notes
+    assert "Prior converted cart sessions set to 2" in notes
+    assert "Views before cart raised to 4" in notes
+    assert "Unique products viewed set to 1" in notes
+    assert "invalid-price flag set" in notes
+    for label in ("LightGBM (primary)", "Logistic regression"):
+        assert 0 < float(metric_values(at)[label].rstrip("%")) < 100
 
 
 def test_cold_start_row_is_coherent(metadata):
@@ -79,18 +133,30 @@ def test_cold_start_row_is_coherent(metadata):
     assert list(row.columns) == metadata["feature_order"]
     assert r["cart_brand"] == "other" and r["is_weekend"] == 1
     assert r["views_before_cart"] == 3 and notes
+    assert r["unique_products_viewed"] == 1
     assert r["prior_purchases"] == 0 and r["days_since_last_purchase_missing"] == 1
     assert math.isnan(r["prior_cart_conversion_rate"]) and math.isnan(r["days_since_last_session"])
-    assert np.isclose(r["cart_to_mean_viewed_price_ratio"], 100 / 80)
+    assert r["cart_to_mean_viewed_price_ratio"] == 1.0
 
 
 def test_history_consistency(metadata):
     raw = {**{n: 1 for n in metadata["feature_order"]}, "has_history": True, "cart_brand": "apple",
            "cart_sub_category": "smartphone", "cart_main_category": "electronics", "cart_price": 500.0,
-           "prior_completed_sessions": 3, "prior_purchases": 0, "prior_converted_cart_sessions": 5,
-           "prior_cart_conversion_rate": 0.9, "days_since_last_purchase": 2.0, "days_since_last_session": 4.0,
+           "prior_completed_sessions": 3, "prior_cart_sessions": 2, "prior_purchases": 0,
+           "prior_converted_cart_sessions": 5, "days_since_last_purchase": 2.0, "days_since_last_session": 4.0,
            "views_before_cart": 0, "views_of_carted_product": 0, "day_of_week": 3}
     r = core.build_feature_row(raw, metadata)[0].iloc[0]
     assert r["prior_converted_cart_sessions"] == 0 and r["prior_cart_conversion_rate"] == 0
     assert math.isnan(r["days_since_last_purchase"]) and r["days_since_last_purchase_missing"] == 1
     assert math.isnan(r["cart_to_mean_viewed_price_ratio"]) and r["is_weekend"] == 0
+
+    raw.update(prior_completed_sessions=2, prior_cart_sessions=4, prior_purchases=2)
+    r = core.build_feature_row(raw, metadata)[0].iloc[0]
+    assert r["prior_converted_cart_sessions"] == 2 and r["prior_cart_conversion_rate"] == 1.0
+
+    raw.update(prior_cart_sessions=0, cart_price=0.0, views_before_cart=3, views_of_carted_product=2)
+    r = core.build_feature_row(raw, metadata)[0].iloc[0]
+    assert r["prior_converted_cart_sessions"] == 0 and math.isnan(r["prior_cart_conversion_rate"])
+    assert r["unique_products_viewed"] == 2
+    assert r["invalid_price_flag"] == 1 and math.isnan(r["cart_price"])
+    assert math.isnan(r["cart_to_mean_viewed_price_ratio"])
