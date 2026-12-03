@@ -9,10 +9,20 @@ __pycache__/
 /models/phase_3-ce24bb45a069/*
 !/models/phase_3-ce24bb45a069/lightgbm.txt
 !/models/phase_3-ce24bb45a069/metadata.json
+# Frozen artifacts the Streamlit app loads at runtime.
+!/models/phase_3-ce24bb45a069/baseline.json
+!/models/phase_3-ce24bb45a069/logistic_regression.joblib
+!/models/phase_3-ce24bb45a069/lr_preprocessor.joblib
 /outputs/smoke/
 /outputs/handoffs/*
+!/outputs/handoffs/phase_1.json
+!/outputs/handoffs/phase_2.json
+!/outputs/handoffs/phase_3.json
 !/outputs/handoffs/phase_4.json
 /2019-10-01
 
 /.env
 /.env.*
+
+/.claude/skills/
+/.agents/skills/

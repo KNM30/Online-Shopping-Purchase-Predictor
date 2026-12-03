@@ -1,0 +1,49 @@
+# Charcoal technical-poster theme for the gala app (locked dark appearance).
+
+[theme]
+base = "dark"
+primaryColor = "#0E8A78"              # Teal accent (buttons, sliders, active tabs)
+backgroundColor = "#16181D"           # Charcoal page
+secondaryBackgroundColor = "#22262F"  # Elevated card / widget surface
+textColor = "#F1F5F9"
+linkColor = "#2DD4BF"                 # Lighter teal keeps links readable on charcoal
+borderColor = "#323845"
+codeBackgroundColor = "#22262F"
+codeTextColor = "#CBD5E1"
+showWidgetBorder = true
+baseRadius = "8px"
+buttonRadius = "8px"
+
+font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+baseFontSize = 15
+headingFontSizes = ["30px", "22px", "18px", "16px", "14px", "12px"]
+headingFontWeights = [700, 600, 600, 600, 500, 500]
+metricValueFontSize = "2rem"
+metricValueFontWeight = 700
+linkUnderline = false
+paddingTop = "1.5rem"
+paddingBottom = "2rem"
+
+greenColor = "#2DD4BF"
+redColor = "#FB7185"
+orangeColor = "#FB923C"
+yellowColor = "#FBBF24"
+blueColor = "#60A5FA"
+violetColor = "#A78BFA"
+grayColor = "#94A3B8"
+
+# Teal = buyers / LightGBM, coral = abandoners, then supporting hues.
+chartCategoricalColors = ["#14B8A6", "#FB7185", "#60A5FA", "#FBBF24", "#A78BFA", "#94A3B8"]
+chartSequentialColors = [
+    "#132A2A", "#123B39", "#0F4C47", "#0C5E56", "#0E7065",
+    "#0E8A78", "#14A38D", "#2DBFA6", "#6EDBC6", "#B4F0E3",
+]
+
+dataframeBorderColor = "#323845"
+dataframeHeaderBackgroundColor = "#22262F"
+dataframeHeaderTextColor = "#F1F5F9"
+
+[client]
+toolbarMode = "minimal"

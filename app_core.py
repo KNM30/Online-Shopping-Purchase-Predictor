@@ -1,0 +1,241 @@
+"""Streamlit-free logic shared by prepare_app_data.py and app.py.
+
+Feature alignment and the logistic-regression matrix mirror 03_train_models.py and
+04_evaluate_models.py exactly, so live scores match the published evaluation.
+"""
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy import sparse
+
+ROOT = Path(__file__).resolve().parent
+MODEL_DIR = ROOT / "models" / "phase_3-ce24bb45a069"
+HANDOFF_DIR = ROOT / "outputs" / "handoffs"
+FIGURE_DIR = ROOT / "outputs" / "figures"
+APP_DATA_DIR = ROOT / "app_data"
+SAMPLE_PATH = APP_DATA_DIR / "april_scored_sample.parquet"
+MEDIANS_PATH = APP_DATA_DIR / "sample_medians.json"
+TEST_PATH = ROOT / "data" / "features" / "test.parquet"
+
+SAMPLE_COLUMNS = ["target", "prob_lgb", "prob_lr", "has_history", "cart_main_category", "cart_price"]
+DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]  # 0 = Sunday, per Phase 2
+
+
+def read_json(path):
+    path = Path(path)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def load_metadata():
+    return read_json(MODEL_DIR / "metadata.json")
+
+
+def align_frame(frame, metadata):
+    """Cast to the frozen dtypes and vocabularies; unseen or missing categories become the fallback."""
+    dtypes = metadata["feature_dtypes"]
+    fallback = metadata["categorical_fallback"]
+    aligned = {}
+    for name in metadata["feature_order"]:
+        if dtypes[name] == "category":
+            categories = metadata["categorical_vocabularies"][name]
+            values = frame[name].astype("object")
+            values = values.where(values.isin(categories), fallback)
+            aligned[name] = pd.Categorical(values, categories=categories)
+        else:
+            aligned[name] = frame[name].to_numpy().astype(dtypes[name])
+    return pd.DataFrame(aligned, index=frame.index)
+
+
+def numeric_csc(frame, names):
+    # Copied from 03_train_models.py: NaNs stay explicit so the sparse imputer sees them.
+    columns = [frame[name].to_numpy(copy=False) for name in names]
+    indptr = np.empty(len(columns) + 1, dtype=np.int32)
+    indptr[0] = 0
+    np.cumsum([np.count_nonzero(column) for column in columns], out=indptr[1:])
+    indices = np.empty(indptr[-1], dtype=np.int32)
+    data = np.empty(indptr[-1], dtype=np.float32)
+    for index, column in enumerate(columns):
+        rows = np.flatnonzero(column)
+        start, end = indptr[index:index + 2]
+        indices[start:end] = rows
+        data[start:end] = column[rows]
+    return sparse.csc_matrix((data, indices, indptr), shape=(len(frame), len(names)))
+
+
+def lr_matrix(frame, preprocessor):
+    """The frozen preprocessor is a dict: a numeric imputer/scaler pipeline plus a one-hot encoder."""
+    numeric_values = preprocessor["numeric"].transform(
+        numeric_csc(frame, preprocessor["numeric_features"])
+    )
+    categorical_values = preprocessor["categorical"].transform(
+        frame[preprocessor["categorical_features"]]
+    )
+    return sparse.hstack((numeric_values, categorical_values), format="csr")
+
+
+def lightgbm_iterations(metadata):
+    return metadata["hyperparameters"]["lightgbm"]["best_iteration"]
+
+
+def score_lightgbm(booster, frame, metadata):
+    return booster.predict(frame, num_iteration=lightgbm_iterations(metadata), validate_features=True)
+
+
+def score_logistic(model, preprocessor, frame):
+    return model.predict_proba(lr_matrix(frame, preprocessor))[:, 1]
+
+
+def merchandising_action(probability, threshold):
+    """Map a LightGBM purchase probability to the gala's three merchandising actions."""
+    if probability >= 0.75:
+        return "protect"
+    if probability >= threshold:
+        return "remind"
+    return "incentive"
+
+
+def _clip(value, low, high):
+    return min(max(value, low), high)
+
+
+def build_feature_row(raw, metadata):
+    """Build one coherent, model-ready row from simulator inputs.
+
+    Returns (aligned single-row DataFrame, list of plain-language adjustments made).
+    """
+    r = dict(raw)
+    notes = []
+
+    # Calendar: 0 = Sunday ... 6 = Saturday.
+    r["day_of_week"] = int(r["day_of_week"])
+    r["hour_of_day"] = int(r["hour_of_day"])
+    r["is_weekend"] = int(r["day_of_week"] in (0, 6))
+
+    # Cart item. Prices are always valid in the simulator.
+    r["cart_price"] = max(float(r["cart_price"]), 0.01)
+    r["invalid_price_flag"] = 0
+    r["elapsed_seconds_to_first_cart"] = max(float(r["elapsed_seconds_to_first_cart"]), 0.0)
+
+    # Pre-cart browsing.
+    carted_views = max(int(r["views_of_carted_product"]), 0)
+    views = max(int(r["views_before_cart"]), 0)
+    if carted_views > views:
+        notes.append(f"Views before cart raised to {carted_views} to cover views of the carted product.")
+        views = carted_views
+    r["views_of_carted_product"], r["views_before_cart"] = carted_views, views
+    if views == 0:
+        for name in ("unique_products_viewed", "unique_brands_viewed", "unique_categories_viewed"):
+            r[name] = 0
+        for name in ("viewed_price_min", "viewed_price_max", "viewed_price_mean", "viewed_price_std"):
+            r[name] = np.nan
+        r["cart_to_mean_viewed_price_ratio"] = np.nan
+    else:
+        products = _clip(int(r["unique_products_viewed"]), 1, views)
+        if products != int(r["unique_products_viewed"]):
+            notes.append(f"Unique products viewed set to {products} (between 1 and views before cart).")
+        r["unique_products_viewed"] = products
+        r["unique_brands_viewed"] = _clip(int(r["unique_brands_viewed"]), 1, products)
+        r["unique_categories_viewed"] = _clip(int(r["unique_categories_viewed"]), 1, products)
+
+        low, high = sorted((float(r["viewed_price_min"]), float(r["viewed_price_max"])))
+        mean = float(r["viewed_price_mean"])
+        if products == 1:
+            # Only one product viewed: every viewed price is that product's price.
+            mean = r["cart_price"] if carted_views else mean
+            low = high = mean
+        elif carted_views:
+            # The carted product was viewed, so its price lies within the viewed range.
+            low, high = min(low, r["cart_price"]), max(high, r["cart_price"])
+        mean = _clip(mean, low, high)
+        std = 0.0 if products == 1 else _clip(float(r["viewed_price_std"]), 0.0, (high - low) / 2)
+        r["viewed_price_min"], r["viewed_price_max"] = low, high
+        r["viewed_price_mean"], r["viewed_price_std"] = mean, std
+        r["cart_to_mean_viewed_price_ratio"] = r["cart_price"] / mean if mean > 0 else np.nan
+
+    # Prior-ended-session history.
+    if not r["has_history"]:
+        r.update(
+            has_history=0,
+            prior_completed_sessions=0,
+            prior_purchases=0,
+            prior_converted_cart_sessions=0,
+            prior_cart_conversion_rate=np.nan,
+            days_since_last_session=np.nan,
+            days_since_last_session_missing=1,
+            days_since_last_purchase=np.nan,
+            days_since_last_purchase_missing=1,
+        )
+    else:
+        r["has_history"] = 1
+        sessions = max(int(r["prior_completed_sessions"]), 1)
+        purchases = max(int(r["prior_purchases"]), 0)
+        converted = _clip(int(r["prior_converted_cart_sessions"]), 0, min(sessions, purchases))
+        rate = r["prior_cart_conversion_rate"]
+        if rate is None or (isinstance(rate, float) and math.isnan(rate)):
+            rate, converted = np.nan, 0  # Returning shopper with no earlier cart session.
+        else:
+            rate = _clip(float(rate), 0.0, 1.0)
+            if purchases == 0 and rate > 0:
+                notes.append("Prior cart conversion set to 0%: no prior purchases means no converted carts.")
+                rate = 0.0
+            if rate == 0:
+                converted = 0
+            elif converted == 0:
+                converted = 1
+        if converted != int(r["prior_converted_cart_sessions"]):
+            notes.append(f"Prior converted cart sessions set to {converted} to stay consistent.")
+        r["prior_completed_sessions"], r["prior_purchases"] = sessions, purchases
+        r["prior_converted_cart_sessions"], r["prior_cart_conversion_rate"] = converted, rate
+
+        last_session = max(float(r["days_since_last_session"]), 0.0)
+        if purchases == 0:
+            r["days_since_last_purchase"], r["days_since_last_purchase_missing"] = np.nan, 1
+        else:
+            last_purchase = max(float(r["days_since_last_purchase"]), 0.0)
+            if last_session > last_purchase:
+                notes.append("Days since last session capped at days since last purchase.")
+                last_session = last_purchase
+            r["days_since_last_purchase"], r["days_since_last_purchase_missing"] = last_purchase, 0
+        r["days_since_last_session"], r["days_since_last_session_missing"] = last_session, 0
+
+    frame = pd.DataFrame([{name: r[name] for name in metadata["feature_order"]}])
+    return align_frame(frame, metadata), notes
+
+
+def threshold_confusion(target, probabilities, threshold):
+    """Confusion counts with the frozen '>=' rule (positive = predicted buyer)."""
+    predicted = probabilities >= threshold
+    tp = int(np.count_nonzero(predicted & (target == 1)))
+    fp = int(np.count_nonzero(predicted & (target == 0)))
+    fn = int(np.count_nonzero(~predicted & (target == 1)))
+    tn = int(np.count_nonzero(~predicted & (target == 0)))
+    return {"tp": tp, "fp": fp, "fn": fn, "tn": tn}
+
+
+def confusion_scores(counts):
+    tp, fp, fn, tn = counts["tp"], counts["fp"], counts["fn"], counts["tn"]
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * tp / (2 * tp + fp + fn) if tp else 0.0
+    fpr = fp / (fp + tn) if fp + tn else 0.0
+    return {"precision": precision, "recall": recall, "f1": f1, "fpr": fpr}
+
+
+def threshold_curve(target, probabilities, thresholds):
+    """Vectorized confusion counts for every threshold in the grid."""
+    order = np.sort(probabilities)
+    positives_sorted = np.sort(probabilities[target == 1])
+    predicted = len(order) - np.searchsorted(order, thresholds, side="left")
+    tp = len(positives_sorted) - np.searchsorted(positives_sorted, thresholds, side="left")
+    positives = len(positives_sorted)
+    negatives = len(order) - positives
+    fp = predicted - tp
+    fn = positives - tp
+    tn = negatives - fp
+    with np.errstate(divide="ignore", invalid="ignore"):
+        f1 = np.where(tp > 0, 2 * tp / (2 * tp + fp + fn), 0.0)
+    return pd.DataFrame({"threshold": thresholds, "tp": tp, "fp": fp, "fn": fn, "tn": tn, "f1": f1})

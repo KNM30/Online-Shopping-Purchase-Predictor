@@ -1,0 +1,570 @@
+{
+  "test_one_month": false,
+  "seed": 42,
+  "threads": 8,
+  "feature_order": [
+    "views_before_cart",
+    "views_of_carted_product",
+    "unique_products_viewed",
+    "unique_brands_viewed",
+    "unique_categories_viewed",
+    "elapsed_seconds_to_first_cart",
+    "cart_price",
+    "invalid_price_flag",
+    "cart_main_category",
+    "cart_sub_category",
+    "cart_brand",
+    "viewed_price_min",
+    "viewed_price_max",
+    "viewed_price_mean",
+    "viewed_price_std",
+    "cart_to_mean_viewed_price_ratio",
+    "hour_of_day",
+    "day_of_week",
+    "is_weekend",
+    "has_history",
+    "prior_completed_sessions",
+    "prior_purchases",
+    "prior_converted_cart_sessions",
+    "prior_cart_conversion_rate",
+    "days_since_last_session",
+    "days_since_last_session_missing",
+    "days_since_last_purchase",
+    "days_since_last_purchase_missing"
+  ],
+  "feature_dtypes": {
+    "views_before_cart": "int32",
+    "views_of_carted_product": "int32",
+    "unique_products_viewed": "int32",
+    "unique_brands_viewed": "int32",
+    "unique_categories_viewed": "int32",
+    "elapsed_seconds_to_first_cart": "float32",
+    "cart_price": "float32",
+    "invalid_price_flag": "int8",
+    "cart_main_category": "category",
+    "cart_sub_category": "category",
+    "cart_brand": "category",
+    "viewed_price_min": "float32",
+    "viewed_price_max": "float32",
+    "viewed_price_mean": "float32",
+    "viewed_price_std": "float32",
+    "cart_to_mean_viewed_price_ratio": "float32",
+    "hour_of_day": "int32",
+    "day_of_week": "int32",
+    "is_weekend": "int8",
+    "has_history": "int8",
+    "prior_completed_sessions": "int32",
+    "prior_purchases": "int32",
+    "prior_converted_cart_sessions": "int32",
+    "prior_cart_conversion_rate": "float32",
+    "days_since_last_session": "float32",
+    "days_since_last_session_missing": "int8",
+    "days_since_last_purchase": "float32",
+    "days_since_last_purchase_missing": "int8"
+  },
+  "categorical_vocabularies": {
+    "cart_main_category": [
+      "construction",
+      "electronics",
+      "unknown",
+      "appliances",
+      "apparel",
+      "sport",
+      "computers",
+      "furniture",
+      "kids",
+      "auto",
+      "accessories",
+      "country_yard",
+      "medicine",
+      "stationery",
+      "other"
+    ],
+    "cart_sub_category": [
+      "tools",
+      "unknown",
+      "smartphone",
+      "kitchen",
+      "shoes",
+      "bicycle",
+      "audio",
+      "clocks",
+      "personal",
+      "environment",
+      "video",
+      "components",
+      "peripherals",
+      "bedroom",
+      "accessories",
+      "notebook",
+      "camera",
+      "toys",
+      "living_room",
+      "scarf",
+      "trainer",
+      "desktop",
+      "costume",
+      "bag",
+      "tablet",
+      "ski",
+      "bathroom",
+      "sewing_machine",
+      "shirt",
+      "skates",
+      "shorts",
+      "underwear",
+      "swing",
+      "trousers",
+      "wallet",
+      "telephone",
+      "dolls",
+      "iron",
+      "universal",
+      "tshirt",
+      "carriage",
+      "ebooks",
+      "ironing_board",
+      "cultivator",
+      "jeans",
+      "pajamas",
+      "cartrige",
+      "snowboard",
+      "tennis",
+      "fmcg",
+      "furniture",
+      "jumper",
+      "sock",
+      "glove",
+      "umbrella",
+      "lawn_mower",
+      "dress",
+      "skirt",
+      "jacket",
+      "belt",
+      "diving",
+      "other"
+    ],
+    "cart_brand": [
+      "samsung",
+      "apple",
+      "xiaomi",
+      "unknown",
+      "huawei",
+      "lucente",
+      "lg",
+      "oppo",
+      "sony",
+      "cordiant",
+      "artel",
+      "bosch",
+      "lenovo",
+      "acer",
+      "vitek",
+      "dauscher",
+      "philips",
+      "redmond",
+      "indesit",
+      "casio",
+      "polaris",
+      "hp",
+      "tefal",
+      "midea",
+      "elenberg",
+      "haier",
+      "asus",
+      "respect",
+      "jbl",
+      "nokian",
+      "nokia",
+      "viatti",
+      "sokolov",
+      "beko",
+      "scarlett",
+      "triangle",
+      "stels",
+      "arg",
+      "omron",
+      "braun",
+      "vivo",
+      "meizu",
+      "janome",
+      "rowenta",
+      "kingston",
+      "force",
+      "nika",
+      "tunga",
+      "starline",
+      "panasonic",
+      "pioneer",
+      "defacto",
+      "karcher",
+      "crown",
+      "hansa",
+      "ariston",
+      "asel",
+      "matador",
+      "epson",
+      "tcl",
+      "yokohama",
+      "transcend",
+      "sv",
+      "maxxis",
+      "maxwell",
+      "defender",
+      "huter",
+      "prestigio",
+      "kapsen",
+      "pulser",
+      "tp-link",
+      "bq",
+      "atlant",
+      "silverlit",
+      "yamaha",
+      "alteco",
+      "canon",
+      "sven",
+      "intex",
+      "skad",
+      "brw",
+      "kivi",
+      "dinastia",
+      "lanvin",
+      "lego",
+      "elari",
+      "baden",
+      "galaxy",
+      "zeta",
+      "amazfit",
+      "sho-me",
+      "bars",
+      "rondell",
+      "honor",
+      "powertrac",
+      "kitfort",
+      "rivertoys",
+      "kenwood",
+      "texet",
+      "bts",
+      "other"
+    ]
+  },
+  "categorical_caps": {
+    "cart_main_category": null,
+    "cart_sub_category": 100,
+    "cart_brand": 100
+  },
+  "categorical_fallback": "other",
+  "validation_start_utc": "2020-03-01",
+  "selected_model": "lightgbm",
+  "selection_metric": "validation_average_precision",
+  "probability_comparison": ">=",
+  "threshold_grid": {
+    "min": 0.0,
+    "max": 1.0,
+    "step": 0.01
+  },
+  "threshold_tie_break": "closest to 0.50, then higher threshold",
+  "thresholds": {
+    "baseline": 0.5,
+    "logistic_regression": 0.32,
+    "lightgbm": 0.34
+  },
+  "hyperparameters": {
+    "baseline": {
+      "strategy": "training_conversion_rate"
+    },
+    "logistic_regression": {
+      "C": 1.0,
+      "class_weight": null,
+      "dual": false,
+      "fit_intercept": true,
+      "intercept_scaling": 1,
+      "l1_ratio": 0.0,
+      "max_iter": 1000,
+      "n_jobs": null,
+      "penalty": "deprecated",
+      "random_state": 42,
+      "solver": "lbfgs",
+      "tol": 1e-06,
+      "verbose": 0,
+      "warm_start": false
+    },
+    "lightgbm": {
+      "boosting_type": "gbdt",
+      "class_weight": null,
+      "colsample_bytree": 1.0,
+      "importance_type": "split",
+      "learning_rate": 0.05,
+      "max_depth": -1,
+      "min_child_samples": 20,
+      "min_child_weight": 0.001,
+      "min_split_gain": 0.0,
+      "n_estimators": 500,
+      "n_jobs": 8,
+      "num_leaves": 31,
+      "objective": "binary",
+      "random_state": 42,
+      "reg_alpha": 0.0,
+      "reg_lambda": 0.0,
+      "subsample": 1.0,
+      "subsample_for_bin": 200000,
+      "subsample_freq": 0,
+      "metric": "average_precision",
+      "scale_pos_weight": 1.0,
+      "deterministic": true,
+      "force_col_wise": true,
+      "verbosity": -1,
+      "early_stopping_rounds": 30,
+      "best_iteration": 500
+    }
+  },
+  "phase": 3,
+  "splits": {
+    "train": {
+      "path": "data/features/train.parquet",
+      "start_utc": "2019-11-01",
+      "end_exclusive_utc": "2020-03-01",
+      "rows": 6644599,
+      "positives": 3544813,
+      "positive_class_rate": 0.533487874889064
+    },
+    "val": {
+      "path": "data/features/val.parquet",
+      "start_utc": "2020-03-01",
+      "end_exclusive_utc": "2020-04-01",
+      "rows": 1577138,
+      "positives": 962011,
+      "positive_class_rate": 0.6099726212924931
+    }
+  },
+  "models": {
+    "baseline": {
+      "validation": {
+        "average_precision": 0.6099726212924931,
+        "roc_auc": 0.5,
+        "brier_score": 0.24375593899845474,
+        "lift_at_top_10_percent": 1.0000000000000002,
+        "at_0_50": {
+          "threshold": 0.5,
+          "f1": 0.7577428500651202,
+          "precision": 0.6099726212924931,
+          "recall": 1.0
+        },
+        "at_optimal_f1": {
+          "threshold": 0.5,
+          "f1": 0.7577428500651202,
+          "precision": 0.6099726212924931,
+          "recall": 1.0
+        }
+      }
+    },
+    "logistic_regression": {
+      "train": {
+        "average_precision": 0.7735555729450204,
+        "roc_auc": 0.7407414878908956
+      },
+      "validation": {
+        "average_precision": 0.820313166401371,
+        "roc_auc": 0.7380403027523302,
+        "brier_score": 0.20077843964099884,
+        "lift_at_top_10_percent": 1.5342424653233733,
+        "at_0_50": {
+          "threshold": 0.5,
+          "f1": 0.7202872782167539,
+          "precision": 0.7579571393796876,
+          "recall": 0.6861844615082364
+        },
+        "at_optimal_f1": {
+          "threshold": 0.32,
+          "f1": 0.7660342292035209,
+          "precision": 0.6492619978192681,
+          "recall": 0.9340215444521944
+        }
+      },
+      "importance_type": "absolute_standardized_coefficient",
+      "top_15_importances": [
+        {
+          "feature": "cart_brand_silverlit",
+          "importance": 2.1638386249542236
+        },
+        {
+          "feature": "cart_brand_rivertoys",
+          "importance": 1.1015427112579346
+        },
+        {
+          "feature": "cart_brand_skad",
+          "importance": 0.8539914488792419
+        },
+        {
+          "feature": "prior_converted_cart_sessions",
+          "importance": 0.591151237487793
+        },
+        {
+          "feature": "prior_purchases",
+          "importance": 0.5356165170669556
+        },
+        {
+          "feature": "cart_brand_rowenta",
+          "importance": 0.457538902759552
+        },
+        {
+          "feature": "cart_brand_dinastia",
+          "importance": 0.39193153381347656
+        },
+        {
+          "feature": "cart_brand_lego",
+          "importance": 0.38026002049446106
+        },
+        {
+          "feature": "cart_brand_oppo",
+          "importance": 0.37382540106773376
+        },
+        {
+          "feature": "cart_brand_rondell",
+          "importance": 0.3729536533355713
+        },
+        {
+          "feature": "cart_brand_epson",
+          "importance": 0.3697695732116699
+        },
+        {
+          "feature": "cart_brand_arg",
+          "importance": 0.36527344584465027
+        },
+        {
+          "feature": "cart_sub_category_scarf",
+          "importance": 0.3624071180820465
+        },
+        {
+          "feature": "cart_brand_lenovo",
+          "importance": 0.3603866398334503
+        },
+        {
+          "feature": "cart_sub_category_lawn_mower",
+          "importance": 0.3419317901134491
+        }
+      ],
+      "iterations": 308
+    },
+    "lightgbm": {
+      "train": {
+        "average_precision": 0.8105405777992081,
+        "roc_auc": 0.7838788476212634
+      },
+      "validation": {
+        "average_precision": 0.8422472740520618,
+        "roc_auc": 0.7700037276907189,
+        "brier_score": 0.18961047098771222,
+        "lift_at_top_10_percent": 1.5644084023024811,
+        "at_0_50": {
+          "threshold": 0.5,
+          "f1": 0.7480146761688884,
+          "precision": 0.7709946994672987,
+          "recall": 0.7263648752457093
+        },
+        "at_optimal_f1": {
+          "threshold": 0.34,
+          "f1": 0.7804863716051438,
+          "precision": 0.6825669356942352,
+          "recall": 0.911205797023111
+        }
+      },
+      "importance_type": "gain",
+      "top_15_importances": [
+        {
+          "feature": "prior_cart_conversion_rate",
+          "importance": 7470243.981870651
+        },
+        {
+          "feature": "days_since_last_purchase",
+          "importance": 2213774.7668390274
+        },
+        {
+          "feature": "prior_purchases",
+          "importance": 1579319.8823661804
+        },
+        {
+          "feature": "day_of_week",
+          "importance": 1084324.8107881546
+        },
+        {
+          "feature": "cart_sub_category",
+          "importance": 925255.0722961426
+        },
+        {
+          "feature": "prior_completed_sessions",
+          "importance": 749473.1370010376
+        },
+        {
+          "feature": "cart_brand",
+          "importance": 744083.5574731827
+        },
+        {
+          "feature": "days_since_last_session",
+          "importance": 699361.4172534943
+        },
+        {
+          "feature": "hour_of_day",
+          "importance": 617028.1344003677
+        },
+        {
+          "feature": "viewed_price_min",
+          "importance": 593986.245847702
+        },
+        {
+          "feature": "views_of_carted_product",
+          "importance": 527726.2189540863
+        },
+        {
+          "feature": "elapsed_seconds_to_first_cart",
+          "importance": 477190.2494287491
+        },
+        {
+          "feature": "prior_converted_cart_sessions",
+          "importance": 245287.74999046326
+        },
+        {
+          "feature": "cart_to_mean_viewed_price_ratio",
+          "importance": 162385.93563842773
+        },
+        {
+          "feature": "cart_price",
+          "importance": 135699.8950328827
+        }
+      ],
+      "best_iteration": 500
+    }
+  },
+  "lift_definition": "Top ceil(10% of rows) with proportional credit for cutoff ties",
+  "process_rss_gib": {
+    "after_train_load": 0.749,
+    "after_val_load": 0.885,
+    "after_logistic_regression": 0.898,
+    "after_lightgbm": 0.197,
+    "peak": 5.956
+  },
+  "artifacts": {
+    "baseline": {
+      "path": "models/phase_3-ce24bb45a069/baseline.json",
+      "bytes": 51
+    },
+    "logistic_regression": {
+      "path": "models/phase_3-ce24bb45a069/logistic_regression.joblib",
+      "bytes": 1402
+    },
+    "lr_preprocessor": {
+      "path": "models/phase_3-ce24bb45a069/lr_preprocessor.joblib",
+      "bytes": 3119
+    },
+    "lightgbm": {
+      "path": "models/phase_3-ce24bb45a069/lightgbm.txt",
+      "bytes": 1878222
+    },
+    "metadata": {
+      "path": "models/phase_3-ce24bb45a069/metadata.json",
+      "bytes": 7092
+    }
+  },
+  "handoff_path": "outputs/handoffs/phase_3.json",
+  "runtime_seconds": 368.538
+}

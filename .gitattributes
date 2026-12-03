@@ -1,0 +1,2 @@
+# LightGBM stores byte offsets in its serialized models.
+models/**/lightgbm.txt binary
