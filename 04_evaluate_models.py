@@ -34,6 +34,7 @@ SEED = 42
 THREADS = 8
 BATCH_ROWS = 100_000
 SHAP_ROWS = 30_000
+RECALL_TARGET = 0.20
 MODELS = {
     "baseline": ("Base Rate", "#a95524"),
     "logistic_regression": ("Logistic Regression", "#2f6390"),
@@ -95,6 +96,19 @@ def threshold_scores(target, probabilities, threshold, positives):
     }, {"tn": tn, "fp": fp, "fn": fn, "tp": tp}
 
 
+def precision_at_recall(target, probabilities, recall_target):
+    """The operating point on the full PR curve with the highest threshold whose recall still reaches the target."""
+    precision, recall, thresholds = precision_recall_curve(target, probabilities)
+    # recall[:-1] pairs with the ascending thresholds and never increases, so the last qualifying index wins.
+    index = np.flatnonzero(recall[:-1] >= recall_target)[-1]
+    return {
+        "recall_target": recall_target,
+        "threshold": float(thresholds[index]),
+        "precision": float(precision[index]),
+        "recall": float(recall[index]),
+    }
+
+
 def evaluate(target, probabilities, frozen_threshold):
     positives = int(target.sum())
     top_count = (len(target) + 9) // 10
@@ -113,6 +127,7 @@ def evaluate(target, probabilities, frozen_threshold):
         "lift_at_top_10_percent": float((top_positives / top_count) / (positives / len(target))),
         "at_0_50": default,
         "at_frozen_threshold": frozen,
+        "precision_at_recall_0_20": precision_at_recall(target, probabilities, RECALL_TARGET),
     }, {"at_0_50": default_matrix, "at_frozen_threshold": frozen_matrix}
 
 
@@ -315,6 +330,9 @@ def print_summary(report, period):
             point = scores[key]
             print(f"  {label} >= {point['threshold']:.2f} | F1 {point['f1']:.5f} | "
                   f"precision {point['precision']:.5f} | recall {point['recall']:.5f}")
+        point = scores["precision_at_recall_0_20"]
+        print(f"  Recall >= {point['recall_target']:.2f} at {point['threshold']:.4f} | "
+              f"precision {point['precision']:.5f} | recall {point['recall']:.5f}")
     for key, matrix in report["lightgbm_confusion_matrices"].items():
         threshold = report["models"]["lightgbm"][key]["threshold"]
         counts = " | ".join(f"{name.upper()} {value:,}" for name, value in matrix.items())

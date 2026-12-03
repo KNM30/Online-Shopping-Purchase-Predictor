@@ -23,7 +23,7 @@ st.set_page_config(
 TEAL, CORAL, BLUE, AMBER, MUTED = "#14B8A6", "#FB7185", "#60A5FA", "#FBBF24", "#94A3B8"
 FROZEN_DEFAULT = 0.34
 HIGH_SCORE_CUTOFF = 0.75
-GRID = np.round(np.arange(0.05, 0.951, 0.01), 2)
+GRID = core.LAB_GRID
 AP_HELP = (
     "Average precision (AP) scores how well the model ranks buyers above non-buyers, from 0 to 1. "
     "Ranking carts at random scores the conversion rate."
@@ -121,8 +121,6 @@ def segment_summary(segment):
     target = frame["target"].to_numpy()
     prob = frame["prob_lgb"].to_numpy().astype(np.float64)
     curve = core.threshold_curve(target, prob, GRID)
-    # Pipeline tie-break: best F1, then closest to 0.50, then higher threshold.
-    best = max(range(len(GRID)), key=lambda i: (round(curve["f1"].iat[i], 12), -abs(GRID[i] - 0.5), GRID[i]))
     edges = np.linspace(0, 1, 51)
     hist = pd.DataFrame({
         "center": (edges[:-1] + edges[1:]) / 2,
@@ -137,7 +135,7 @@ def segment_summary(segment):
         "auc": float(roc_auc_score(target, prob)),
         "ap": float(average_precision_score(target, prob)),
         "curve": curve,
-        "sample_f1_threshold": float(GRID[best]),
+        "sample_f1_threshold": core.best_f1_threshold(curve),
         "hist": hist,
     }
 
@@ -153,22 +151,12 @@ def style(fig, height):
     return fig
 
 
-def format_dollars(amount):
-    return f"{'-' if amount < 0 else ''}${abs(amount):,.0f}"
+format_dollars = core.format_dollars
+format_rough_dollars = core.format_rough_dollars
 
 
 def format_signed_dollars(amount):
     return f"{'-' if amount < 0 else '+'}${abs(amount):,.0f}"
-
-
-def format_rough_dollars(amount):
-    """Round projections built on illustrative assumptions so they don't read as forecasts."""
-    sign, value = "-" if amount < 0 else "", abs(amount)
-    if value >= 100_000:
-        return f"{sign}${value / 1e6:.1f}M"
-    if value >= 1_000:
-        return f"{sign}${value / 1e3:.0f}k"
-    return f"{sign}${value:,.0f}"
 
 
 def shap_bar(shap_values, row, feature_order, indices, title, axis_title, show_values=True):
@@ -331,6 +319,10 @@ lgb4, base4 = p4.get("lightgbm", {}), p4.get("baseline", {})
 april_rate = handoffs[4].get("test_split", {}).get("positive_class_rate", 0.5093)
 april_rows = handoffs[4].get("test_split", {}).get("rows", 1_745_867)
 march_rate = handoffs[2].get("monthly_conversion_rates", {}).get("2020-03", {}).get("positive_class_rate", 0.6100)
+frozen_cm = handoffs[4].get("lightgbm_confusion_matrices", {}).get("at_frozen_threshold", {})
+frozen_fpr = (frozen_cm["fp"] / (frozen_cm["fp"] + frozen_cm["tn"])
+              if frozen_cm.get("fp") is not None and frozen_cm.get("tn") is not None
+              and frozen_cm["fp"] + frozen_cm["tn"] else None)
 
 st.title("Cart-to-purchase predictor")
 st.caption(
@@ -572,12 +564,10 @@ def threshold_lab():
     st.session_state.setdefault("lab_segment", "All April shoppers")
 
     frozen_recall = lgb4.get("at_frozen_threshold", {}).get("recall")
-    frozen_cm = handoffs[4].get("lightgbm_confusion_matrices", {}).get("at_frozen_threshold", {})
-    fp, tn = frozen_cm.get("fp"), frozen_cm.get("tn")
-    if frozen_recall is not None and fp is not None and tn is not None and fp + tn:
+    if frozen_recall is not None and frozen_fpr is not None:
         st.markdown(
             f"**In plain terms:** at the frozen {frozen:.2f} cutoff, the model catches {frozen_recall:.0%} of "
-            f"April buyers but also flags about {round(10 * fp / (fp + tn))} in 10 non-buyers as likely buyers."
+            f"April buyers but also flags about {round(10 * frozen_fpr)} in 10 non-buyers as likely buyers."
         )
     st.markdown(
         f"LightGBM's **{frozen:.2f}** cutoff was selected in March and frozen for the April holdout. "
@@ -696,11 +686,10 @@ def threshold_lab():
 
         curve = summary["curve"]
         n = summary["rows"]
-        per = 1000 / n
-        targeted = (curve["tn"] * lift_rate * profit - (curve["tn"] + curve["fn"]) * cost) * per
+        targeted = core.targeted_profit_per_1000(curve["tn"], curve["fn"], n, profit, cost, lift_rate)
         abandoners = int((target == 0).sum())
-        blanket = (abandoners * lift_rate * profit - n * cost) * per
-        targeted_profit = (counts["tn"] * lift_rate * profit - (counts["tn"] + counts["fn"]) * cost) * per
+        blanket = core.blanket_profit_per_1000(abandoners, n, profit, cost, lift_rate)
+        targeted_profit = core.targeted_profit_per_1000(counts["tn"], counts["fn"], n, profit, cost, lift_rate)
         best_idx = int(targeted.idxmax())
         best_profit, best_option = max(
             ((0.0, "No intervention"),
@@ -882,22 +871,40 @@ with audit_tab:
     )
     st.caption(f"{AP_HELP} {BRIER_HELP}")
 
+    # Every number below is read from the phase 2 and phase 4 handoffs, so captions track the latest run.
+    lgb_frozen, base_frozen = lgb4.get("at_frozen_threshold", {}), base4.get("at_frozen_threshold", {})
+    comparison = "LightGBM leads the base rate and logistic regression on average precision, ROC-AUC and top-10% lift"
+    if "f1" in lgb_frozen and "f1" in base_frozen:
+        comparison += (f"; F1 at the frozen threshold is {lgb_frozen['f1']:.3f} vs. {base_frozen['f1']:.3f} "
+                       "for the base rate after the April shift.")
+    else:
+        comparison += "."
+    pr_text = f"LightGBM's precision stays above logistic regression and the {april_rate:.1%} base rate across recall levels"
+    pr_point = lgb4.get("precision_at_recall_0_20")
+    pr_text += (f", reaching {pr_point['precision']:.1%} precision at {pr_point['recall']:.1%} recall."
+                if pr_point else ".")
+    if "recall" in lgb_frozen and frozen_fpr is not None:
+        confusion_text = (
+            f"At the frozen {lgb_frozen['threshold']:.2f} threshold LightGBM catches {lgb_frozen['recall']:.1%} of buyers "
+            f"but flags {frozen_fpr:.1%} of abandoners as buyers: the observed trade-off on the full April holdout."
+        )
+        confusion_alt = (f"Frozen threshold catches {lgb_frozen['recall']:.0%} of buyers "
+                         f"and misclassifies {frozen_fpr:.0%} of abandoners")
+    else:
+        confusion_text = confusion_alt = "LightGBM confusion matrix at the frozen threshold on the April holdout"
+    monthly_rates = [m["positive_class_rate"] for m in handoffs[2].get("monthly_conversion_rates", {}).values()]
+    gap_points = (april_rate - march_rate) * 100
+    drift_text = (f"Monthly conversion swung from {min(monthly_rates):.1%} to {max(monthly_rates):.1%}; " if monthly_rates
+                  else "") + (f"the test month ({april_rate:.1%}) sits {abs(gap_points):.0f} points "
+                              f"{'below' if gap_points < 0 else 'above'} validation ({march_rate:.1%}).")
+    drift_alt = (f"Conversion was {march_rate:.0%} in March validation and {april_rate:.0%} in the April test month")
+
     figures = [
-        ("01_model_comparison.png",
-         "LightGBM leads the base rate and logistic regression on average precision, ROC-AUC and top-10% lift; "
-         "F1 at the frozen threshold barely beats the base rate after the April shift.",
-         "LightGBM beats both baselines on April ranking metrics"),
-        ("02_pr_curve.png",
-         "LightGBM's precision stays above logistic regression and the 50.9% base rate across recall levels, "
-         "reaching about 80% precision at 20% recall.",
+        ("01_model_comparison.png", comparison, "LightGBM beats both baselines on April ranking metrics"),
+        ("02_pr_curve.png", pr_text,
          "LightGBM precision-recall curve sits above logistic regression and the base rate"),
-        ("03_confusion_matrix.png",
-         "At the frozen 0.34 threshold LightGBM catches 87.8% of buyers but flags 69.7% of abandoners as buyers: "
-         "the observed trade-off on the full April holdout.",
-         "Frozen threshold catches most buyers but misclassifies most abandoners"),
-        ("04_monthly_conversion_drift.png",
-         "Monthly conversion swung from 46.1% to 61.0%; the test month (50.9%) sits 10 points below validation.",
-         "Conversion peaked in March validation and fell ten points in April"),
+        ("03_confusion_matrix.png", confusion_text, confusion_alt),
+        ("04_monthly_conversion_drift.png", drift_text[0].upper() + drift_text[1:], drift_alt),
         ("05_shap_summary.png",
          "Prior cart conversion, prior purchases and prior sessions have the highest mean absolute SHAP values. "
          "Longer times to first cart tend to contribute to lower model scores.",
